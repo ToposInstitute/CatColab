@@ -9,7 +9,7 @@ mod frontend;
 mod process_management;
 mod repo_root;
 
-use clap::{Parser, Subcommand};
+use clap::{Args, Parser, Subcommand, ValueEnum};
 
 /// CatColab developer CLI.
 #[derive(Parser)]
@@ -34,6 +34,42 @@ enum Commands {
         #[arg(short = 's', long)]
         staging: bool,
     },
+
+    /// Manage the local PostgreSQL database.
+    Db {
+        #[command(subcommand)]
+        command: DbCommands,
+    },
+}
+
+#[derive(Subcommand)]
+enum DbCommands {
+    /// Stop PostgreSQL and delete all data.
+    ///
+    /// Stops the local PostgreSQL server (if running) and removes the data
+    /// directory, effectively clearing all local database state.
+    Reset,
+
+    /// Dump a database to a SQL file.
+    Dump(DbDumpArgs),
+}
+
+#[derive(Args)]
+struct DbDumpArgs {
+    /// Source database to dump.
+    #[arg(long, value_enum, default_value_t = DumpFrom::Local)]
+    from: DumpFrom,
+
+    /// Output path. Relative paths are written under `dumps/`.
+    #[arg(long)]
+    to: Option<String>,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum DumpFrom {
+    Local,
+    Staging,
+    Production,
 }
 
 #[derive(Subcommand)]
@@ -97,6 +133,14 @@ fn main() {
                 dev_all();
             }
         },
+        Commands::Db { command } => match command {
+            DbCommands::Reset => {
+                db_reset();
+            }
+            DbCommands::Dump(args) => {
+                db_dump(args);
+            }
+        },
     }
 }
 
@@ -136,4 +180,24 @@ fn dev_frontend(staging: bool) {
 
     frontend::setup_frontend(&repo_root);
     frontend::exec_frontend(&repo_root, staging);
+}
+
+// ---------------------------------------------------------------------------
+// Database commands
+// ---------------------------------------------------------------------------
+
+/// Stop PostgreSQL and remove all local data.
+fn db_reset() {
+    db::stop_and_clear_db();
+}
+
+fn db_dump(args: DbDumpArgs) {
+    let repo_root = repo_root::repo_root_or_exit();
+    let from = match args.from {
+        DumpFrom::Local => db::DumpTarget::Local,
+        DumpFrom::Staging => db::DumpTarget::Staging,
+        DumpFrom::Production => db::DumpTarget::Production,
+    };
+
+    db::dump_db(&repo_root, from, args.to.as_deref());
 }
