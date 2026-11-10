@@ -59,6 +59,10 @@ serde_json = "1.0.145"
 [[example]]
 name = "tt"
 
+[[example]]
+name = "mtt_json"
+required-features = ["serde"]
+
 [lints.rust]
 missing_docs = "warn"
 mixed_script_confusables = "allow"

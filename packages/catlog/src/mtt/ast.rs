@@ -11,6 +11,9 @@ use crate::mtt::display_helpers::{DHBindings, DHList, DHOver, DHProArrowComposit
 /// Complete surface data for a single pro-arrow: a name together with its
 /// domain and codomain [Expression]s.
 #[derive(Clone, Display)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde-wasm", derive(tsify::Tsify))]
+#[cfg_attr(feature = "serde-wasm", tsify(into_wasm_abi, from_wasm_abi))]
 #[display("{name}: {dom} -|-> {cod}")]
 pub struct ProArrow {
     /// The name of the pro-arrow.
@@ -22,6 +25,9 @@ pub struct ProArrow {
 }
 
 #[derive(Display)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde-wasm", derive(tsify::Tsify))]
+#[cfg_attr(feature = "serde-wasm", tsify(into_wasm_abi, from_wasm_abi))]
 #[display("{}", models.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n"))]
 /// A model type theory programme.
 pub struct Programme {
@@ -30,6 +36,9 @@ pub struct Programme {
 }
 
 #[derive(Clone, Display)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde-wasm", derive(tsify::Tsify))]
+#[cfg_attr(feature = "serde-wasm", tsify(into_wasm_abi, from_wasm_abi))]
 #[display("impl {name} for {theory} {{\n{}\n}}", indent(&decls.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n"), "  "))]
 /// A model specifies a theory which it instantiates, and provides a finite
 /// presentation via generators and relations.
@@ -44,6 +53,9 @@ pub struct Model {
 }
 
 #[derive(Clone, Display)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde-wasm", derive(tsify::Tsify))]
+#[cfg_attr(feature = "serde-wasm", tsify(into_wasm_abi, from_wasm_abi))]
 /// A model is finitely presented by generators and relations.
 pub enum Decl {
     #[display("const {name} : {over};")]
@@ -124,6 +136,9 @@ pub enum Decl {
 }
 
 #[derive(Clone, Display)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde-wasm", derive(tsify::Tsify))]
+#[cfg_attr(feature = "serde-wasm", tsify(into_wasm_abi, from_wasm_abi))]
 /// Purely syntactical expressions for the AST, and as such many of these do not
 /// have precise meanings to give. The job of the checker is to elaborate this
 /// syntax into rigorous [ObjectType](crate::mtt::checker::ObjectType),
@@ -167,6 +182,9 @@ pub enum Expression {
 }
 
 #[derive(Clone, Display)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde-wasm", derive(tsify::Tsify))]
+#[cfg_attr(feature = "serde-wasm", tsify(into_wasm_abi, from_wasm_abi))]
 /// Purely syntactical expressions for the AST, representing the extent to which
 /// the user has named a pro-arrow.
 pub enum ExpressionProArrow {
@@ -191,12 +209,17 @@ pub enum ExpressionProArrow {
     #[display("{}", DHProArrowComposite(_0))]
     /// The user has named a non-empty composite of pro-arrows, by name alone.
     // TODO: same Hom problem here.
-    CompositeNameOnly(NonEmpty<String>),
+    CompositeNameOnly(
+        #[cfg_attr(feature = "serde-wasm", tsify(type = "[string, ...string[]]"))] NonEmpty<String>,
+    ),
 
     #[display("{}", DHProArrowComposite(_0))]
     /// The user has provided complete data for a non-empty composite of
     /// pro-arrows.
-    CompositeComplete(NonEmpty<ProArrow>),
+    CompositeComplete(
+        #[cfg_attr(feature = "serde-wasm", tsify(type = "[ProArrow, ...ProArrow[]]"))]
+        NonEmpty<ProArrow>,
+    ),
 }
 
 impl Expression {
@@ -223,6 +246,9 @@ impl Expression {
 }
 
 #[derive(Clone, Display)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde-wasm", derive(tsify::Tsify))]
+#[cfg_attr(feature = "serde-wasm", tsify(into_wasm_abi, from_wasm_abi))]
 #[display("{object_term} : {object_type}")]
 /// A container for binders, used in definitions and relations.
 pub struct Binder {
@@ -233,6 +259,9 @@ pub struct Binder {
 }
 
 #[derive(Clone, Display)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde-wasm", derive(tsify::Tsify))]
+#[cfg_attr(feature = "serde-wasm", tsify(into_wasm_abi, from_wasm_abi))]
 #[display("{foreign_generator} = {source_generator}")]
 /// A specification of identification used when including other models into a
 /// new one.
