@@ -3,7 +3,7 @@ import type {
     InstanceValidation,
     Issue,
     ModelValidation,
-    SupportedDocument,
+    Shape,
 } from "catcolab-documents";
 
 type DocumentValidation = ModelValidation | InstanceValidation;
@@ -17,18 +17,28 @@ export type DocumentDraft = {
     validate?(): Promise<DocumentValidation>;
 };
 
-export type BaseScopeEntry<Value> = {
+export type ScopedDocumentValue = {
+    readonly ref: DocumentRef;
+    readonly shape?: Shape;
+};
+
+export type ReadOnlyScopedDocument = {
     binding: string;
-    value: Value;
+    value: ScopedDocumentValue;
     originalRef: DocumentRef;
     description: string;
 };
 
-// Use the corresponding access types once the document API distinguishes them.
-export type ReadOnlyScopedDocument = BaseScopeEntry<SupportedDocument>;
-export type StagedScopedDocument = BaseScopeEntry<SupportedDocument> & {
+export type StagedScopedDocument = ReadOnlyScopedDocument & {
     validate(): Promise<ReadonlyArray<string>>;
 };
+
+export function documentBinding(document: ScopedDocumentValue): ScopedDocumentValue {
+    const descriptors: PropertyDescriptorMap = Object.getOwnPropertyDescriptors(document);
+    delete descriptors.attachment;
+    delete descriptors.dispose;
+    return Object.freeze(Object.defineProperties({} as ScopedDocumentValue, descriptors));
+}
 
 /** A binding name for a document, unique among the bindings already used. */
 export function uniqueBinding(title: string, used: Set<string>): string {

@@ -9,6 +9,7 @@ import {
     type Instance,
     type ModelDocument,
     type Notebook,
+    type WritableDoc,
     type Result,
 } from "catcolab-documents";
 import type { ChatTurnResult } from "../inference/chat.ts";
@@ -33,8 +34,9 @@ async function makeFixture(withInstance = false) {
     const store = createInMemoryStore();
     const binder = createBinder(store);
     const schema = await binder.createNotebook(SimpleSchema, { title: "Company schema" });
-    let attachment: typeof schema | Instance<typeof SimpleSchema, Document, Document> = schema;
-    let instance: Instance<typeof SimpleSchema, Document, Document> | undefined;
+    let attachment: typeof schema | WritableDoc<Instance<typeof SimpleSchema, Document, Document>> =
+        schema;
+    let instance: WritableDoc<Instance<typeof SimpleSchema, Document, Document>> | undefined;
 
     if (withInstance) {
         instance = expectOk(await binder.createInstance(schema, { title: "Company data" }));
@@ -80,10 +82,10 @@ function expectOk<T, E>(result: Result<T, E>): T {
 
 function schemaBinding(
     scope: ContextExecScope,
-): Notebook<typeof SimpleSchema, ModelDocument, Document, Document> {
+): WritableDoc<Notebook<typeof SimpleSchema, ModelDocument, Document, Document>> {
     const schema = scope.document_Company_schema;
     assert(schema);
-    return schema as Notebook<typeof SimpleSchema, ModelDocument, Document, Document>;
+    return schema as WritableDoc<Notebook<typeof SimpleSchema, ModelDocument, Document, Document>>;
 }
 
 function response(content: string): ChatTurnResult {
@@ -174,13 +176,13 @@ describe("LLM conversation turns", { timeout: 30_000 }, () => {
         inference.runChatTurn.mockImplementation(async ({ scope, systemPromptSuffix }) => {
             const scopedSchema = schemaBinding(scope);
             const scopedInstance = scope.document_Company_data as
-                | Instance<typeof SimpleSchema, unknown, Document>
+                | WritableDoc<Instance<typeof SimpleSchema, unknown, Document>>
                 | undefined;
             assert(scopedInstance);
             assert.match(systemPromptSuffix ?? "", /Company schema/);
             assert.match(
                 systemPromptSuffix ?? "",
-                /`document_Company_data` is the document .*`instance-of` link points to `document_Company_schema`\./s,
+                /`document_Company_data` is the writable document .*`instance-of` link points to `document_Company_schema`\./s,
             );
 
             // Both documents are staged in the same transaction: edits to
@@ -210,7 +212,7 @@ describe("LLM conversation turns", { timeout: 30_000 }, () => {
             assert(stagedConversation);
             assert.match(
                 systemPromptSuffix ?? "",
-                /`document_Conversation_2` is the document .*`llmconversation-of` link points to `document_Company_schema`\./s,
+                /`document_Conversation_2` is the writable document .*`llmconversation-of` link points to `document_Company_schema`\./s,
             );
             stagedConversation.update({ title: "Renamed" });
             return response("Done.");
@@ -233,7 +235,7 @@ describe("LLM conversation turns", { timeout: 30_000 }, () => {
         inference.runChatTurn.mockImplementation(async ({ scope, systemPromptSuffix }) => {
             assert.match(
                 systemPromptSuffix ?? "",
-                /`document_Inner` is the attached document .*`llmconversation-of` link points to `document_Company_schema`\./s,
+                /`document_Inner` is the writable attached document .*`llmconversation-of` link points to `document_Company_schema`\./s,
             );
             schemaBinding(scope).update({ title: "Updated schema" });
             return response("Done.");
@@ -307,7 +309,7 @@ describe("LLM conversation turns", { timeout: 30_000 }, () => {
         inference.runChatTurn.mockImplementation(
             async ({ scope, systemPromptSuffix, onSuccessHook }) => {
                 const attachedDocument = scope.document_Company_data as
-                    | Instance<typeof SimpleSchema, unknown, Document>
+                    | WritableDoc<Instance<typeof SimpleSchema, unknown, Document>>
                     | undefined;
                 assert(attachedDocument);
                 assert(scope.document_Company_schema);

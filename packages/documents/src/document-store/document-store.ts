@@ -3,6 +3,8 @@ import type { MetaDocument } from "../meta_document";
 import type { Result } from "../result";
 import type { DeepReadonly } from "../util/deep-readonly";
 
+export type DocumentAccess = "readonly" | "writable";
+
 export interface DocumentRef {
     id: string;
     version: string | null;
@@ -36,6 +38,7 @@ export interface DocumentChange<Version> {
 
 export interface DocumentStore<Handle, Version = unknown> {
     readonly meta: MetaDocument;
+    getDocumentAccess(handle: Handle): DocumentAccess;
     // An async function to create a document handle from initial data.
     createHandle(initialDoc: Document): Promise<Handle>;
     // An async function to get a document handle from a `DocumentRef`,

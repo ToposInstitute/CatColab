@@ -4,9 +4,14 @@ import {
     Model,
 } from "catcolab-document-methods";
 import type { Document } from "catcolab-document-types";
-import type { DocumentRef, DocumentStore } from "./document-store";
-import { createInMemoryStore } from "./document-store";
-import type { DocumentChange } from "./document-store";
+import { assertWritableDocument, type WritableDoc } from "./access";
+import {
+    createInMemoryStore,
+    type DocumentAccess,
+    type DocumentChange,
+    type DocumentRef,
+    type DocumentStore,
+} from "./document-store";
 import { getBoundHandle } from "./document/handle_registry";
 import { parseInstanceData } from "./instance/data";
 import { instanceFromStore, type Instance } from "./instance/document";
@@ -33,12 +38,14 @@ export interface Binder<Handle, Version> {
     //TODO: We shouldn't be exposing this but it is needed for resolving linked documents in frontend LLM execution scopes.
     getDocumentSnapshotFromRef(ref: DocumentRef): Promise<Result<DeepReadonly<Document>>>;
 
+    getDocumentAccess(handle: Handle): DocumentAccess;
+
     searchDocuments(params: DocumentSearchParams): readonly DocumentSearchResult[];
 
     createNotebook<S extends Shape & { readonly theory: string }>(
         shape: S,
         options: { title: string },
-    ): Promise<Notebook<S, ModelDocument, Handle, Version>>;
+    ): Promise<WritableDoc<Notebook<S, ModelDocument, Handle, Version>>>;
 
     loadNotebookFromRef<S extends Shape & { readonly theory: string }>(
         shape: S,
@@ -48,13 +55,13 @@ export interface Binder<Handle, Version> {
     createInstance<S extends Shape>(
         schema: Notebook<S, ModelDocument, Handle, Version>,
         options: { title: string },
-    ): Promise<Result<Instance<S, Handle, Version>>>;
+    ): Promise<Result<WritableDoc<Instance<S, Handle, Version>>>>;
 
     createLLMConversation<Attachment extends SupportedDocument<Shape, Handle, Version>>(
         attachment: Attachment,
         llmModel: string,
         options: { title: string },
-    ): Promise<LLMConversation<Attachment>>;
+    ): Promise<WritableDoc<LLMConversation<Attachment>>>;
 
     loadLLMConversationFromRef<Attachment extends SupportedDocument<Shape, Handle, Version>>(
         attachment: Attachment,
@@ -95,6 +102,12 @@ function binderFromStore<Handle, Version>(
     const handleOf = (document: SupportedDocument<Shape, Handle, Version>): Handle =>
         getBoundHandle(store, document);
 
+    function assertHandleWritable(handle: Handle): void {
+        if (store.getDocumentAccess(handle) !== "writable") {
+            throw new Error("Document is read-only");
+        }
+    }
+
     return {
         meta: store.meta,
         async getDocumentSnapshotFromRef(ref) {
@@ -104,6 +117,7 @@ function binderFromStore<Handle, Version>(
                 : { tag: "Ok", content: store.getDocumentSnapshot(result.content) };
         },
         searchDocuments: (params) => filterDocuments(store.meta.data().documents, params),
+        getDocumentAccess: (handle) => store.getDocumentAccess(handle),
         async createNotebook<S extends Shape & { readonly theory: string }>(
             shape: S,
             options: { title: string },
@@ -115,7 +129,9 @@ function binderFromStore<Handle, Version>(
 
             const handle = await store.createHandle(document);
 
-            return modelNotebookFromStore(shape, store, handle);
+            const notebook = modelNotebookFromStore(shape, store, handle);
+            assertWritableDocument(notebook);
+            return notebook;
         },
         async loadNotebookFromRef<S extends Shape & { readonly theory: string }>(
             shape: S,
@@ -175,9 +191,11 @@ function binderFromStore<Handle, Version>(
             document.name = options.title;
 
             const handle = await store.createHandle(document);
+            const instance = instanceFromStore(schema, store, handle);
+            assertWritableDocument(instance);
             return {
                 tag: "Ok",
-                content: instanceFromStore(schema, store, handle),
+                content: instance,
             };
         },
         async createLLMConversation<Attachment extends SupportedDocument<Shape, Handle, Version>>(
@@ -197,7 +215,9 @@ function binderFromStore<Handle, Version>(
             document.name = options.title;
 
             const handle = await store.createHandle(document);
-            return llmConversationFromStore(store, handle, attachment);
+            const conversation = llmConversationFromStore(store, handle, attachment);
+            assertWritableDocument(conversation);
+            return conversation;
         },
         async loadLLMConversationFromRef<
             Attachment extends SupportedDocument<Shape, Handle, Version>,
@@ -295,6 +315,7 @@ function binderFromStore<Handle, Version>(
             const sources = Object.values(docs) as Array<SupportedDocument<Shape, Handle, Version>>;
 
             for (const doc of sources) {
+                assertHandleWritable(handleOf(doc));
                 if (sources.some((other) => other !== doc && handleOf(other) === handleOf(doc))) {
                     throw new Error("A document appears more than once in the transaction.");
                 }
@@ -450,6 +471,9 @@ function binderFromStore<Handle, Version>(
                 commit(): Commit<Handle, Version> {
                     if (state !== "open") {
                         throw new Error(`The transaction has already been ${state}.`);
+                    }
+                    for (const { sourceHandle } of staged) {
+                        assertHandleWritable(sourceHandle);
                     }
                     state = "committed";
                     for (const draft of drafts.values()) {
