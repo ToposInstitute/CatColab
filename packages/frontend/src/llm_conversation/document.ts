@@ -74,7 +74,7 @@ export async function runLLMConversationTurn<
     Version,
     Attachment extends SupportedDocument<Shape, Handle, Version>,
 >(
-    conversation: LLMConversationAPI<Attachment, Handle>,
+    conversation: LLMConversationAPI<Attachment>,
     binder: Binder<Handle, Version>,
     inferenceKey: InferenceKeyResult,
     userInput: LLMConversationUserInput,
@@ -119,7 +119,7 @@ export async function retryLastLLMConversationResponse<
     Version,
     Attachment extends SupportedDocument<Shape, Handle, Version>,
 >(
-    conversation: LLMConversationAPI<Attachment, Handle>,
+    conversation: LLMConversationAPI<Attachment>,
     binder: Binder<Handle, Version>,
     inferenceKey: InferenceKeyResult,
     onEvent?: (event: ChatTurnEvent) => void,
@@ -147,7 +147,7 @@ async function generateLLMConversationResponse<
     Version,
     Attachment extends SupportedDocument<Shape, Handle, Version>,
 >(
-    conversation: LLMConversationAPI<Attachment, Handle>,
+    conversation: LLMConversationAPI<Attachment>,
     binder: Binder<Handle, Version>,
     inferenceKey: Extract<InferenceKeyResult, { tag: "Ready" }>,
     onEvent?: (event: ChatTurnEvent) => void,
