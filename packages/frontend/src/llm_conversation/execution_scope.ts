@@ -7,9 +7,15 @@ import {
     type Shape,
     type SupportedDocument,
     type Transaction,
+    type WritableDoc,
 } from "catcolab-documents";
 import type { ContextExecScope } from "../inference/context_exec";
-import { type ScopedDocument, uniqueBinding, validateDraft } from "./scoped_document";
+import {
+    documentBinding,
+    type ScopedDocument,
+    uniqueBinding,
+    validateDraft,
+} from "./scoped_document";
 
 type ScopeEntry =
     | { kind: "dependency"; link: LinkType; ref: DocumentRef }
@@ -34,13 +40,13 @@ export async function createLLMConversationExecutionScope<
 ): Promise<LLMConversationExecutionScope> {
     const { documents, vocabularies, tx } = await createScopedDocuments(conversation, binder);
 
-    // Every staged document brings its shape's cell types with it: both as
-    // bindings for the code the LLM runs and as a description of what the
-    // `add` method of the notebook documents accepts.
+    // Every in-scope document brings its shape's cell types with it: both as
+    // bindings for querying cells and as a description of what writable
+    // notebook documents accept through their `add` method.
     const vocabularyDescription =
         Object.keys(vocabularies).length === 0
             ? undefined
-            : `The cell types of the notebook documents, for use with their \`add\` method, are: ${Object.entries(
+            : `The cell types for querying notebooks, and for use with writable notebooks' \`add\` method, are: ${Object.entries(
                   vocabularies,
               )
                   .map(([name, type]) => `\`${name}\` (\`${type.kind}\`)`)
@@ -54,6 +60,7 @@ export async function createLLMConversationExecutionScope<
         }),
         systemPromptSuffix: [
             `The following documents are in scope:\n${descriptions.join("\n")}`,
+            "Read-only documents may be queried but not changed. Only writable documents are editable drafts.",
             ...(vocabularyDescription === undefined ? [] : [vocabularyDescription]),
         ].join("\n\n"),
         async validate() {
@@ -90,7 +97,7 @@ async function createScopedDocuments<
     const dependsOn = binder.listRelatedDocuments(originRef, { direction: "depends-on" });
     const usedBy = binder.listRelatedDocuments(originRef, { direction: "used-by" });
 
-    // Stage the origin together with every document it depends on and every
+    // Include the origin together with every document it depends on and every
     // document that depends on it. The running conversation is the one
     // exception: we don't put it into the scope.
     const conversationRefId = conversation.ref.id;
@@ -110,25 +117,31 @@ async function createScopedDocuments<
         }
     }
 
-    // Resolve the entries into API objects and stage their drafts in a single
-    // transaction. The origin is an API object already; the linked documents
-    // resolve through the store, and those that resolve to no API object are
-    // omitted.
-    const staged: Record<string, SupportedDocument<Shape, Handle, Version>> = {};
+    // Resolve the entries into API objects and stage only writable documents
+    // in a single transaction. The origin is an API object already; linked
+    // documents resolve through the store, and those that resolve to no API
+    // object are omitted. Read-only documents stay in scope without drafts.
+    const resolved: Record<string, SupportedDocument<Shape, Handle, Version>> = {};
+    const staged: Record<string, WritableDoc<SupportedDocument<Shape, Handle, Version>>> = {};
     const dependencies: Array<{ link: LinkType; key: string }> = [];
     const dependents: Array<{ link: LinkType; key: string }> = [];
     let attachmentKey: string | undefined;
     for (const [index, entry] of entries.entries()) {
         const key = `document${index}`;
+        let document: SupportedDocument<Shape, Handle, Version>;
         if (entry.kind === "attachment") {
-            staged[key] = origin;
+            document = origin;
         } else {
-            const resolved = await binder.resolveSupportedDocument(entry.ref);
-            if (resolved.tag === "Err") {
+            const result = await binder.resolveSupportedDocument(entry.ref);
+            if (result.tag === "Err") {
                 // TODO: Surface these errors somewhere.
                 continue;
             }
-            staged[key] = resolved.content;
+            document = result.content;
+        }
+        resolved[key] = document;
+        if (document.access === "writable") {
+            staged[key] = document;
         }
         switch (entry.kind) {
             case "dependency":
@@ -146,10 +159,10 @@ async function createScopedDocuments<
         throw new Error("The attached document is not in the scope.");
     }
     const { tx, draftDocs } = await binder.beginTransaction(staged);
-
-    // Name the staged documents in the order they are presented: repeated
+    // Name the in-scope documents in the order they are presented: repeated
     // titles get distinct bindings, and the descriptions below refer to
-    // other documents by these names.
+    // other documents by these names. Writable sources are replaced by drafts.
+    const scopeDocs = { ...resolved, ...draftDocs };
     const usedBindings = new Set<string>();
     const bindingOfKey = new Map<string, string>();
     for (const key of [
@@ -157,26 +170,29 @@ async function createScopedDocuments<
         ...dependencies.map((dependency) => dependency.key),
         ...dependents.map((dependent) => dependent.key),
     ]) {
-        bindingOfKey.set(key, uniqueBinding(draftDocs[key]!.title, usedBindings));
+        bindingOfKey.set(key, uniqueBinding(scopeDocs[key]!.title, usedBindings));
     }
 
-    /** The sentence introducing a staged document. */
+    /** The sentence introducing an in-scope document. */
     const introduces = (key: string, kind: "attached document" | "document") =>
-        `\`${bindingOfKey.get(key)}\` is the ${kind} ${JSON.stringify(draftDocs[key]!.title)}.`;
+        `\`${bindingOfKey.get(key)}\` is the ${scopeDocs[key]!.access === "writable" ? "writable" : "read-only"} ${kind} ${JSON.stringify(scopeDocs[key]!.title)}.`;
 
     /** The clause describing one outgoing link of a document. */
     const pointsTo = (name: LinkType, target: string) =>
         ` Its \`${name}\` link points to \`${target}\`.`;
 
-    /** The execution-scope representation of a staged draft. */
+    /** The execution-scope representation of a source or draft document. */
     const scopedDocument = (key: string, description: string): ScopedDocument => ({
         binding: bindingOfKey.get(key)!,
-        value: draftDocs[key]!,
+        value: documentBinding(scopeDocs[key]!),
         description,
-        validate: () => validateDraft(draftDocs[key]!, bindingOfKey.get(key)!),
+        validate: () =>
+            draftDocs[key] === undefined
+                ? Promise.resolve([])
+                : validateDraft(draftDocs[key], bindingOfKey.get(key)!),
     });
 
-    // Write one sentence per staged document: the attached document describes
+    // Write one sentence per in-scope document: the attached document describes
     // the links out to its dependencies, and each dependent describes the link
     // through which it points at the attached document.
     const attachedDocument = scopedDocument(
@@ -194,12 +210,12 @@ async function createScopedDocuments<
         ),
     );
 
-    // Every staged document contributes its shape's cell types qualified by the
+    // Every in-scope document contributes its shape's cell types qualified by the
     // theory name. We do the same kind of normalisation as elsewhere to
     // generate valid bindings.
     const vocabularies: Record<string, AnyCellType> = {};
     const shapes = new Set<NonNullable<Shape["cellTypes"]>>();
-    for (const draft of Object.values(draftDocs)) {
+    for (const draft of Object.values(scopeDocs)) {
         if ("shape" in draft && draft.shape.cellTypes !== undefined) {
             if (shapes.has(draft.shape.cellTypes)) {
                 continue;

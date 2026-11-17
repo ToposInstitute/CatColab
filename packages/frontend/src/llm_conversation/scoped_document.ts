@@ -18,6 +18,13 @@ export type ScopedDocument = {
     validate(): Promise<ReadonlyArray<string>>;
 };
 
+export function documentBinding(document: object): object {
+    const descriptors: PropertyDescriptorMap = Object.getOwnPropertyDescriptors(document);
+    delete descriptors.attachment;
+    delete descriptors.dispose;
+    return Object.freeze(Object.defineProperties({}, descriptors));
+}
+
 /** A binding name for a document, unique among the bindings already used. */
 export function uniqueBinding(title: string, used: Set<string>): string {
     const stem = title

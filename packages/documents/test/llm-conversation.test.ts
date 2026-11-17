@@ -1,9 +1,15 @@
-import { SimpleOlog } from "catcolab-logics/simple-olog";
+import { SimpleOlog, Type } from "catcolab-logics/simple-olog";
 import { describe, expect, test } from "vitest";
 
 import { LLMConversation as LLMConversationMethods } from "catcolab-document-methods";
 import type { Document } from "catcolab-document-types";
-import { type Binder, createBinder, createInMemoryStore } from "catcolab-documents";
+import {
+    type Binder,
+    type DocumentAccess,
+    assertWritableDocument,
+    createBinder,
+    createInMemoryStore,
+} from "catcolab-documents";
 
 async function createConversation(binder: Binder<Document, Document>, title: string) {
     const model = await binder.createNotebook(SimpleOlog, { title: "Attached model" });
@@ -11,6 +17,69 @@ async function createConversation(binder: Binder<Document, Document>, title: str
 }
 
 describe("LLM conversation documents", () => {
+    test("read-only documents expose inspection APIs and preserve independent attachment access", async () => {
+        const memory = createInMemoryStore();
+        const accesses = new Map<string, DocumentAccess>();
+        const store = {
+            ...memory,
+            getDocumentAccess: (handle: Document): DocumentAccess =>
+                accesses.get(memory.getDocumentRef(handle).id) ?? memory.getDocumentAccess(handle),
+        };
+        const binder = createBinder(store);
+        const original = await binder.createNotebook(SimpleOlog, { title: "Schema" });
+        original.add(Type, { label: "Thing" });
+        const originalRef = original.ref;
+        accesses.set(originalRef.id, "readonly");
+        const loaded = await binder.loadNotebookFromRef(SimpleOlog, originalRef);
+        if (loaded.tag === "Err") {
+            throw new Error("Expected schema to load");
+        }
+        const schema = loaded.content;
+        expect(schema.access).toBe("readonly");
+        expect(schema.cellsOf(Type)).toHaveLength(1);
+        expect(() => assertWritableDocument(schema)).toThrow("Document is read-only");
+        const instanceResult = await binder.createInstance(schema, { title: "Data" });
+        if (instanceResult.tag === "Err") {
+            throw new Error("Expected instance to be created");
+        }
+        const instance = instanceResult.content;
+        expect(instance.access).toBe("writable");
+        const instanceRef = instance.ref;
+        accesses.set(instanceRef.id, "readonly");
+        const readonlyInstanceResult = await binder.loadInstanceFromRef(schema, instanceRef);
+        if (readonlyInstanceResult.tag === "Err") {
+            throw new Error("Expected instance to load");
+        }
+        const readonlyInstance = readonlyInstanceResult.content;
+        expect(readonlyInstance.access).toBe("readonly");
+
+        const conversation = await binder.createLLMConversation(schema, "test", {
+            title: "Conversation",
+        });
+        expect(conversation.access).toBe("writable");
+        expect(conversation.attachment).toBe(schema);
+        conversation.appendInteraction(LLMConversationMethods.newUserMessage("Hello", []));
+        const conversationRef = conversation.ref;
+        accesses.set(conversationRef.id, "readonly");
+        const readonlyConversationResult = await binder.loadLLMConversationFromRef(
+            schema,
+            conversationRef,
+        );
+        if (readonlyConversationResult.tag === "Err") {
+            throw new Error("Expected conversation to load");
+        }
+        const readonlyConversation = readonlyConversationResult.content;
+        expect(readonlyConversation.access).toBe("readonly");
+        expect(readonlyConversation.attachment).toBe(schema);
+        expect(readonlyConversation.interactions()).toHaveLength(1);
+        readonlyConversation.dispose();
+        conversation.dispose();
+        readonlyInstance.dispose();
+        instance.dispose();
+        schema.dispose();
+        original.dispose();
+    });
+
     test("conversation data is cached and retains earlier interactions after edits", async () => {
         const binder = createBinder();
         const conversation = await createConversation(binder, "Original");

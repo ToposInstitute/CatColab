@@ -37,6 +37,7 @@ type StoreHandle = {
 function makeAutomergeRichTextStore(): DocumentStore<StoreHandle> {
     const repo = new Repo();
     return {
+        getDocumentAccess: () => "writable",
         createHandle: async (initialDoc) => {
             const docHandle = repo.create<Document>(initialDoc);
             return { docHandle };

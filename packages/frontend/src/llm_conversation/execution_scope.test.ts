@@ -1,13 +1,169 @@
-import { describe, expect, test } from "vitest";
+import { SimpleSchema } from "catcolab-logics/simple-schema";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 
+import type { Document } from "catcolab-document-types";
 import {
     createBinder,
+    createInMemoryStore,
     defineObject,
     defineShape,
     PathEquation,
     RichText,
+    type NotebookReader,
+    type Result,
 } from "catcolab-documents";
 import { createLLMConversationExecutionScope } from "./execution_scope";
+
+function expectOk<T>(result: Result<T>): T {
+    if (result.tag === "Err") {
+        throw new Error(result.content.map((issue) => issue.message).join("\n"));
+    }
+    return result.content;
+}
+
+const binderOptions = {
+    shapeForTheory: (theory: string | undefined) =>
+        theory === SimpleSchema.theory ? SimpleSchema : undefined,
+};
+
+async function createAccessFixture() {
+    const memory = createInMemoryStore();
+    const memoryBinder = createBinder(memory);
+    const original = await memoryBinder.createNotebook(SimpleSchema, { title: "Schema" });
+    const originalHandle = expectOk(await memory.getHandle(original.ref));
+    const readonly = new WeakSet([originalHandle]);
+    const store = {
+        ...memory,
+        getDocumentAccess: (handle: Document) =>
+            readonly.has(handle) ? ("readonly" as const) : memory.getDocumentAccess(handle),
+    };
+    const binder = createBinder(store, binderOptions);
+    const schema = expectOk(await binder.loadNotebookFromRef(SimpleSchema, original.ref));
+    onTestFinished(() => {
+        schema.dispose();
+        original.dispose();
+    });
+    return {
+        binder,
+        schema,
+        readonly,
+        store,
+        createDraft: vi.spyOn(store, "createDraft"),
+        commitDraft: vi.spyOn(store, "commitDraft"),
+    };
+}
+
+describe("LLM execution scope access", () => {
+    test.each(["instance", "conversation"] as const)(
+        "stages a writable %s but keeps its read-only schema/attachment in context",
+        async (kind) => {
+            const { binder, schema, store, createDraft, commitDraft } = await createAccessFixture();
+            const editable =
+                kind === "instance"
+                    ? expectOk(await binder.createInstance(schema, { title: "Editable" }))
+                    : await binder.createLLMConversation(schema, "test", { title: "Editable" });
+            onTestFinished(() => editable.dispose());
+            const scopeConversation = await binder.createLLMConversation(
+                kind === "instance" ? editable : schema,
+                "test",
+                { title: "Running" },
+            );
+            onTestFinished(() => scopeConversation.dispose());
+            const scope = await createLLMConversationExecutionScope(scopeConversation, binder);
+            expect(scope.bindings["document_Schema"]).toMatchObject({ access: "readonly" });
+            const draft = scope.bindings["document_Editable"] as typeof editable;
+            expect(draft).not.toHaveProperty("handle");
+            expect(scope.systemPromptSuffix).toMatch(/read-only (?:attached )?document "Schema"/);
+            expect(scope.systemPromptSuffix).toMatch(/writable (?:attached )?document "Editable"/);
+            expect(scope.systemPromptSuffix).toContain("link points to");
+            const editableHandle = expectOk(await store.getHandle(editable.ref));
+            expect(createDraft).toHaveBeenCalledExactlyOnceWith(editableHandle);
+            draft.update({ title: "Edited" });
+            expect(draft.title).toBe("Edited");
+            scope.commit();
+            expect(commitDraft).toHaveBeenCalledExactlyOnceWith(
+                editableHandle,
+                createDraft.mock.results[0]!.value,
+            );
+            expect(editable.title).toBe("Edited");
+        },
+    );
+
+    test("keeps fully read-only context without drafts or required repairs", async () => {
+        const { binder, schema, createDraft, commitDraft } = await createAccessFixture();
+        const conversation = await binder.createLLMConversation(schema, "test", {
+            title: "Running",
+        });
+        onTestFinished(() => conversation.dispose());
+        const validate = vi
+            .spyOn(schema, "validate")
+            .mockRejectedValue(new Error("Existing issue"));
+        const scope = await createLLMConversationExecutionScope(conversation, binder);
+        const reader = scope.bindings["document_Schema"] as NotebookReader;
+        for (const key of ["handle", "dispose", "add", "update", "delete", "revert"]) {
+            expect(reader).not.toHaveProperty(key);
+        }
+        expect(reader.cells()).toEqual([]);
+        expect(reader.cellsOf(SimpleSchema)).toEqual([]);
+        const dump = reader.dump();
+        dump.name = "Detached edit";
+        expect(schema.title).toBe("Schema");
+        expect(scope.systemPromptSuffix).toContain('read-only attached document "Schema"');
+        expect(scope.systemPromptSuffix).toContain(
+            "Read-only documents may be queried but not changed",
+        );
+        expect(scope.systemPromptSuffix).toContain("writable notebooks' `add` method");
+        expect(createDraft).not.toHaveBeenCalled();
+        expect(await scope.validate()).toEqual([]);
+        expect(validate).not.toHaveBeenCalled();
+        scope.commit();
+        expect(commitDraft).not.toHaveBeenCalled();
+    });
+});
+
+describe("LLM execution scope linked documents", () => {
+    test("stages a writable schema alongside a read-only conversation", async () => {
+        const { binder, schema, readonly, store } = await createAccessFixture();
+        readonly.delete(expectOk(await store.getHandle(schema.ref)));
+        const writableSchema = expectOk(await binder.loadNotebookFromRef(SimpleSchema, schema.ref));
+        const neighbor = await binder.createLLMConversation(writableSchema, "test", {
+            title: "Neighbor",
+        });
+        readonly.add(expectOk(await store.getHandle(neighbor.ref)));
+        const running = await binder.createLLMConversation(writableSchema, "test", {
+            title: "Running",
+        });
+        onTestFinished(() => {
+            writableSchema.dispose();
+            neighbor.dispose();
+            running.dispose();
+        });
+        const scope = await createLLMConversationExecutionScope(running, binder);
+        const reader = scope.bindings["document_Neighbor"];
+        expect(reader).toMatchObject({ access: "readonly" });
+        for (const key of [
+            "handle",
+            "appendInteraction",
+            "appendInteractions",
+            "resolveFeedbackRequest",
+            "rejectPendingFeedbackRequests",
+            "update",
+        ]) {
+            expect(reader).not.toHaveProperty(key);
+        }
+        const draft = scope.bindings["document_Schema"] as typeof writableSchema;
+        expect(scope.systemPromptSuffix).toContain(
+            "`llmconversation-of` link points to `document_Schema`.",
+        );
+        if (draft.access !== "writable") {
+            throw new Error("Expected a writable schema draft");
+        }
+        draft.update({ title: "Edited" });
+        expect(schema.title).toBe("Schema");
+        scope.commit();
+        expect(schema.title).toBe("Edited");
+    });
+});
 
 describe("LLM execution scope cell vocabularies", () => {
     test("custom shapes supply bindings and prompt descriptions without registration", async () => {

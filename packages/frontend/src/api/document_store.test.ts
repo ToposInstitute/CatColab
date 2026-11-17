@@ -18,6 +18,7 @@ import {
 import { parse as uuidParse } from "uuid";
 import { describe, expect, test, vi } from "vitest";
 
+import type { Permissions } from "catcolab-api";
 import {
     Instance as LegacyInstance,
     Model,
@@ -25,6 +26,7 @@ import {
     Nb,
 } from "catcolab-document-methods";
 import {
+    assertWritableDocument,
     createBinder,
     createInMemoryStore,
     defineShape,
@@ -252,7 +254,9 @@ const schemaRef = crypto.randomUUID();
 const instanceRef = crypto.randomUUID();
 const server = "test.catcolab.org";
 
-async function createFixture() {
+async function createFixture(
+    permissions: Permissions = { anyone: null, user: "Own", users: null },
+) {
     const repo = new Repo();
     const schemaAutomergeHandle = repo.create(Model.newModelDocument({ theory: "simple-olog" }));
     const instanceAutomergeHandle = repo.create(
@@ -293,6 +297,9 @@ async function createFixture() {
 
     const api = {
         serverHost: server,
+        async getDocRef(refId: string) {
+            return { refId, permissions, isDeleted: false };
+        },
         async getDocHandle(refId: string) {
             if (refId === schemaRef) {
                 return schemaAutomergeHandle;
@@ -316,6 +323,7 @@ async function createFixture() {
         schemaAutomergeHandle,
         userStateHandle,
         store,
+        api,
     };
 }
 
@@ -331,6 +339,7 @@ async function createFixtureWithSchema() {
         throw new Error("expected schema to load");
     }
 
+    assertWritableDocument(schema.content);
     const schemaHandle = await fixture.store.getHandle(schema.content.ref);
     const instanceHandle = await fixture.store.getHandle({
         id: instanceRef,
@@ -349,6 +358,51 @@ async function createFixtureWithSchema() {
 }
 
 describe("API document store", () => {
+    test.each([
+        { anyone: null, user: "Read", expected: "readonly" },
+        { anyone: "Read", user: null, expected: "readonly" },
+        { anyone: null, user: "Write", expected: "writable" },
+        { anyone: null, user: "Own", expected: "writable" },
+        { anyone: "Write", user: "Read", expected: "writable" },
+        { anyone: "Own", user: null, expected: "writable" },
+        { anyone: "Read", user: "Write", expected: "writable" },
+    ] as const)(
+        "reports access for public $anyone and user $user",
+        async ({ anyone, user, expected }) => {
+            const { binder, store } = await createFixture({ anyone, user, users: null });
+            const result = await store.getHandle({ id: schemaRef, version: null, server });
+            if (result.tag === "Err") {
+                throw new Error("expected ref to resolve");
+            }
+            expect(binder.getDocumentAccess(result.content)).toBe(expected);
+        },
+    );
+
+    test("draft access follows updated source access metadata", async () => {
+        const { store, api } = await createFixture();
+        const ref = { id: schemaRef, version: null, server };
+        const result = await store.getHandle(ref);
+        if (result.tag === "Err") {
+            throw new Error("expected ref to resolve");
+        }
+        const handle = result.content;
+        const draft = store.createDraft(handle);
+        try {
+            expect(store.getDocumentAccess(draft)).toBe("writable");
+            api.getDocRef = async (refId) => ({
+                refId,
+                permissions: { anyone: null, user: "Read", users: null },
+                isDeleted: false,
+            });
+            const refreshed = await store.getHandle(ref);
+            expect(refreshed).toEqual({ tag: "Ok", content: handle });
+            expect(store.getDocumentAccess(handle)).toBe("readonly");
+            expect(store.getDocumentAccess(draft)).toBe("readonly");
+        } finally {
+            store.discardDraft(draft);
+        }
+    });
+
     test("binds instance mutations to existing Automerge handles", async () => {
         const { binder, instanceLiveDoc, schema } = await createFixtureWithSchema();
         schema.add(Type, { label: "Person" });
@@ -363,6 +417,7 @@ describe("API document store", () => {
             throw new Error("expected instance to load");
         }
 
+        assertWritableDocument(instance.content);
         const validation = await instance.content.validate();
         expect(validation.issues).toEqual([]);
         const table = validation.tables.find((table) => table.label === "Person");
@@ -399,6 +454,7 @@ describe("API document store", () => {
             throw new Error("expected instance to load");
         }
         const instance = result.content;
+        assertWritableDocument(instance);
         const table = (await instance.validate()).tables[0];
         if (!table) {
             throw new Error("expected entity table");
@@ -446,6 +502,7 @@ describe("API document store", () => {
         if (instance.tag !== "Ok") {
             throw new Error("expected instance to load");
         }
+        assertWritableDocument(instance.content);
         const table = (await instance.content.validate()).tables[0];
         if (!table) {
             throw new Error("expected entity table");
@@ -953,18 +1010,11 @@ describe("LLM conversations in document scope", () => {
             title: "Visible",
         });
         await binder.createLLMConversation(unsupported, "test", { title: "Skipped" });
-        const owner = mountConversationScope(binder, [
-            binder.getDocumentRef(unsupported.handle).id,
-            binder.getDocumentRef(notebook.handle).id,
-        ]);
+        const owner = mountConversationScope(binder, [unsupported.ref.id, notebook.ref.id]);
         try {
             await expect
-                .poll(() =>
-                    owner
-                        .conversations()
-                        ?.map(({ conversation }) => owner.refOf(conversation.handle).id),
-                )
-                .toEqual([binder.getDocumentRef(conversation.handle).id]);
+                .poll(() => owner.conversations()?.map(({ conversation }) => conversation.ref.id))
+                .toEqual([conversation.ref.id]);
         } finally {
             owner.dispose();
             stop();
