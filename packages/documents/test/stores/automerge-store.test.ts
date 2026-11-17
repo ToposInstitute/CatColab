@@ -15,6 +15,7 @@ const repo = new Repo();
 
 const automergeStore: DocumentStore<DocHandle<Document>> = {
     meta: createInMemoryStore().meta,
+    getDocumentAccess: () => "writable",
     createHandle: async (initialDoc) => {
         const handle = repo.create<Document>(initialDoc as Document);
         return handle;

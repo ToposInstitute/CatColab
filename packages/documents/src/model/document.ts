@@ -1,5 +1,6 @@
 import { Model, Nb, type ModelDocument } from "catcolab-document-methods";
 import type { ModelJudgment } from "catcolab-document-types";
+import { configureDocumentWithAccess } from "../access";
 import type { DocumentRef, DocumentStore } from "../document-store";
 import { registerDocument } from "../document/handle_registry";
 import {
@@ -175,22 +176,30 @@ export function cellMatchesFilter(cell: CellData, filter: AnyCellType | Shape): 
     return shapeHasCell(filter, cell);
 }
 
-export interface Notebook<
+export interface NotebookReader<
     S extends Shape = Shape,
     D extends NotebookDocument = NotebookDocument,
-    H = unknown,
-    V = unknown,
 > {
     readonly ref: Readonly<DocumentRef>;
     readonly shape: S;
     readonly title: string;
 
-    add<T extends CellTypeOf<S>>(type: T, values: CellValuesOf<S, T>): AddedCellOf<S, T>;
     cells(): readonly CellData[];
     cellsOf(typeOrShape: AnyCellType | Shape): readonly CellData[];
     supports(typeOrShape: AnyCellType | Shape): boolean;
     /** A read-only view of the document data, a nicer presentation than what `dump()` returns. */
     data(): ModelNotebookData;
+    /** Dump the underlying document object. */
+    dump(): D;
+    onChange(callback: () => void): () => void;
+    validate(): Promise<ModelValidation<S>>;
+    onValidate(callback: (result: ModelValidation<S>) => void): () => void;
+    /** Release subscriptions owned by this notebook. Idempotent. */
+    dispose(): void;
+}
+
+export interface NotebookWriter<S extends Shape = Shape, H = unknown, V = unknown> {
+    add<T extends CellTypeOf<S>>(type: T, values: CellValuesOf<S, T>): AddedCellOf<S, T>;
     update(patch: Partial<{ title: string }>): void;
     /** Patch a cell. */
     update<C extends CellData>(cell: C, patch: CellPatchOf<S, C>): void;
@@ -203,17 +212,18 @@ export interface Notebook<
     moveTo(cell: CellRef, index: number): void;
     /** Duplicate a cell, inserting the copy after it in the cell order. */
     duplicate(cell: CellRef): CellData | undefined;
-    /** Dump the underlying document object. */
-    dump(): D;
-    onChange(callback: () => void): () => void;
-    validate(): Promise<ModelValidation<S>>;
-    onValidate(callback: (result: ModelValidation<S>) => void): () => void;
-    /** Release subscriptions owned by this notebook. Idempotent. */
-    dispose(): void;
-
     /** Undo the changes this notebook's document received in a commit. */
     revert(commit: Commit<H, V>): void;
 }
+
+export type Notebook<
+    S extends Shape = Shape,
+    D extends NotebookDocument = NotebookDocument,
+    H = unknown,
+    V = unknown,
+> =
+    | (NotebookReader<S, D> & { readonly access: "readonly" })
+    | (NotebookReader<S, D> & NotebookWriter<S, H, V> & { readonly access: "writable" });
 
 export function modelNotebookFromStore<Handle, S extends Shape, Version>(
     shape: S,
@@ -238,13 +248,39 @@ export function modelNotebookFromStore<Handle, S extends Shape, Version>(
         return added;
     }
 
-    const notebook: Notebook<S, ModelDocument, Handle, Version> = {
+    const reader: NotebookReader<S, ModelDocument> = {
         ref: Object.freeze({ ...store.getDocumentRef(handle) }),
         shape,
         get title() {
             const parsed = parseNotebookData(store.getDocumentSnapshot(handle));
             return parsed.tag === "Ok" ? parsed.content.value.name : "";
         },
+        cells() {
+            return getNotebookData(store, handle).cells.filter((cell) => shapeHasCell(shape, cell));
+        },
+        cellsOf(filter) {
+            return this.cells().filter((cell) => cellMatchesFilter(cell, filter));
+        },
+        supports(filter) {
+            if (isCellType(filter)) {
+                return shapeSupportsCell(shape, filter);
+            }
+            return shapeSupportsShape(shape, filter);
+        },
+        data() {
+            return getNotebookData(store, handle);
+        },
+        dump() {
+            return structuredClone(store.getDocumentSnapshot(handle)) as ModelDocument;
+        },
+        onChange(callback) {
+            return scope.track(store.subscribe(handle, callback));
+        },
+        validate: validator.validate,
+        onValidate: (callback) => scope.track(validator.onValidate(callback)),
+        dispose: scope.dispose,
+    };
+    const writer: NotebookWriter<S, Handle, Version> = {
         add<T extends CellTypeOf<S>>(type: T, values: CellValuesOf<S, T>) {
             if (type.kind === "rich-text") {
                 const richText = values as { content: string };
@@ -282,21 +318,6 @@ export function modelNotebookFromStore<Handle, S extends Shape, Version>(
             judgment.cod = obFromMorphismEndpoint(data, endpoints?.codomain, morphism.to);
             return appendCell(Nb.newFormalCell<ModelJudgment>(judgment)) as AddedCellOf<S, T>;
         },
-        cells() {
-            return getNotebookData(store, handle).cells.filter((cell) => shapeHasCell(shape, cell));
-        },
-        cellsOf(filter) {
-            return this.cells().filter((cell) => cellMatchesFilter(cell, filter));
-        },
-        supports(filter) {
-            if (isCellType(filter)) {
-                return shapeSupportsCell(shape, filter);
-            }
-            return shapeSupportsShape(shape, filter);
-        },
-        data() {
-            return getNotebookData(store, handle);
-        },
         update(target: Partial<{ title: string }> | CellRef, patch?: AnyCellPatch) {
             if (isCellRef(target)) {
                 updateNotebookCell(store, handle, shape, target, patch ?? {});
@@ -323,15 +344,6 @@ export function modelNotebookFromStore<Handle, S extends Shape, Version>(
         duplicate(cell) {
             return duplicateNotebookCell(store, handle, cell.id);
         },
-        dump() {
-            return structuredClone(store.getDocumentSnapshot(handle)) as ModelDocument;
-        },
-        onChange(callback) {
-            return scope.track(store.subscribe(handle, callback));
-        },
-        validate: validator.validate,
-        onValidate: (callback) => scope.track(validator.onValidate(callback)),
-        dispose: scope.dispose,
         revert(commit) {
             const change = commit.documents.get(notebook);
             if (change === undefined) {
@@ -340,6 +352,6 @@ export function modelNotebookFromStore<Handle, S extends Shape, Version>(
             store.revertCommit(handle, change);
         },
     };
-
-    return registerDocument(store, handle, notebook);
+    const notebook = registerDocument(store, handle, configureDocumentWithAccess(reader, writer, store.getDocumentAccess(handle)));
+    return notebook;
 }

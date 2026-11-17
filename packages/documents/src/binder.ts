@@ -4,9 +4,14 @@ import {
     Model,
 } from "catcolab-document-methods";
 import type { Document } from "catcolab-document-types";
-import type { DocumentRef, DocumentStore } from "./document-store";
-import { createInMemoryStore } from "./document-store";
-import type { DocumentChange } from "./document-store";
+import { assertWritableDocument, type WritableDoc } from "./access";
+import {
+    createInMemoryStore,
+    type DocumentAccess,
+    type DocumentChange,
+    type DocumentRef,
+    type DocumentStore,
+} from "./document-store";
 import { getBoundHandle } from "./document/handle_registry";
 import {
     collectRelatedDocuments,
@@ -46,6 +51,8 @@ export interface Binder<Handle, Version> {
         options: RelatedDocumentsOptions,
     ): DeepReadonly<RelatedDocuments>;
 
+    getDocumentAccess(handle: Handle): DocumentAccess;
+
     resolveSupportedDocument(
         ref: DocumentRef,
     ): Promise<Result<SupportedDocument<Shape, Handle, Version>>>;
@@ -53,7 +60,7 @@ export interface Binder<Handle, Version> {
     createNotebook<S extends Shape & { readonly theory: string }>(
         shape: S,
         options: { title: string },
-    ): Promise<Notebook<S, ModelDocument, Handle, Version>>;
+    ): Promise<WritableDoc<Notebook<S, ModelDocument, Handle, Version>>>;
 
     loadNotebookFromRef<S extends Shape & { readonly theory: string }>(
         shape: S,
@@ -63,13 +70,13 @@ export interface Binder<Handle, Version> {
     createInstance<S extends Shape>(
         schema: Notebook<S, ModelDocument, Handle, Version>,
         options: { title: string },
-    ): Promise<Result<Instance<S, Handle, Version>>>;
+    ): Promise<Result<WritableDoc<Instance<S, Handle, Version>>>>;
 
     createLLMConversation<Attachment extends SupportedDocument<Shape, Handle, Version>>(
         attachment: Attachment,
         llmModel: string,
         options: { title: string },
-    ): Promise<LLMConversation<Attachment>>;
+    ): Promise<WritableDoc<LLMConversation<Attachment>>>;
 
     loadLLMConversationFromRef<Attachment extends SupportedDocument<Shape, Handle, Version>>(
         attachment: Attachment,
@@ -181,6 +188,7 @@ function binderFromStore<Handle, Version>(
         },
         listRelatedDocuments: (ref, options) => collectRelatedDocuments(store.meta, ref, options),
         resolveSupportedDocument,
+        getDocumentAccess: (handle) => store.getDocumentAccess(handle),
         async createNotebook<S extends Shape & { readonly theory: string }>(
             shape: S,
             options: { title: string },
@@ -192,7 +200,9 @@ function binderFromStore<Handle, Version>(
 
             const handle = await store.createHandle(document);
 
-            return modelNotebookFromStore(shape, store, handle);
+            const notebook = modelNotebookFromStore(shape, store, handle);
+            assertWritableDocument(notebook);
+            return notebook;
         },
         async loadNotebookFromRef<S extends Shape & { readonly theory: string }>(
             shape: S,
@@ -252,9 +262,11 @@ function binderFromStore<Handle, Version>(
             document.name = options.title;
 
             const handle = await store.createHandle(document);
+            const instance = instanceFromStore(schema, store, handle);
+            assertWritableDocument(instance);
             return {
                 tag: "Ok",
-                content: instanceFromStore(schema, store, handle),
+                content: instance,
             };
         },
         async createLLMConversation<Attachment extends SupportedDocument<Shape, Handle, Version>>(
@@ -274,7 +286,9 @@ function binderFromStore<Handle, Version>(
             document.name = options.title;
 
             const handle = await store.createHandle(document);
-            return llmConversationFromStore(store, handle, attachment);
+            const conversation = llmConversationFromStore(store, handle, attachment);
+            assertWritableDocument(conversation);
+            return conversation;
         },
         async loadLLMConversationFromRef<
             Attachment extends SupportedDocument<Shape, Handle, Version>,

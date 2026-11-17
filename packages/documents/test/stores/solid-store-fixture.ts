@@ -28,6 +28,7 @@ const solidStoreIdFor = (handle: SolidStoreHandle): string => {
 
 export const solidStore: DocumentStore<SolidStoreHandle> = {
     meta: createInMemoryStore().meta,
+    getDocumentAccess: () => "writable",
     async createHandle(initialDoc) {
         const draftDoc = structuredClone(initialDoc);
         const [docView, setDocView] = createStore<Document>(initialDoc);
