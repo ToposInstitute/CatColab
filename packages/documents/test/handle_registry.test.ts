@@ -98,10 +98,9 @@ describe("private document handles", { timeout: 20_000 }, () => {
         const foreignBinder = createBinder();
         const notebook = await binder.createNotebook(SimpleSchema, { title: "Schema" });
 
-        expect(await sharedBinder.listUsedBy(notebook)).toEqual(await binder.listUsedBy(notebook));
-        await expect(binder.listUsedBy({ ...notebook })).rejects.toThrow("not bound to this store");
-        await expect(foreignBinder.listUsedBy(notebook)).rejects.toThrow("not bound to this store");
-        await expect(foreignBinder.listDependsOn(notebook)).rejects.toThrow(
+        const { tx } = await sharedBinder.beginTransaction({ notebook });
+        tx.abort();
+        await expect(binder.beginTransaction({ notebook: { ...notebook } })).rejects.toThrow(
             "not bound to this store",
         );
         await expect(foreignBinder.beginTransaction({ notebook })).rejects.toThrow(
@@ -120,9 +119,9 @@ describe("private document handles", { timeout: 20_000 }, () => {
             tag: "Ok",
             content: store.getDocumentSnapshot(diagram),
         });
-        expect((await binder.listUsedBy(notebook))["diagram-in"]).toEqual([
-            store.getDocumentRef(diagram),
-        ]);
+        expect(
+            binder.listRelatedDocuments(notebook.ref, { direction: "used-by" })["diagram-in"],
+        ).toEqual([expect.objectContaining({ ref: store.getDocumentRef(diagram) })]);
     });
 
     test("relation queries return references and reference lookups report missing documents", async () => {
@@ -136,11 +135,17 @@ describe("private document handles", { timeout: 20_000 }, () => {
         const conversation = await binder.createLLMConversation(instance, "test-model", {
             title: "Conversation",
         });
-        expect((await binder.listUsedBy(notebook))["instance-of"]).toEqual([instance.ref]);
-        expect((await binder.listDependsOn(instance))["instance-of"]).toEqual([notebook.ref]);
-        expect((await binder.listUsedBy(instance))["llmconversation-of"]).toEqual([
-            conversation.ref,
-        ]);
+        expect(
+            binder.listRelatedDocuments(notebook.ref, { direction: "used-by" })["instance-of"],
+        ).toEqual([expect.objectContaining({ ref: instance.ref })]);
+        expect(
+            binder.listRelatedDocuments(instance.ref, { direction: "depends-on" })["instance-of"],
+        ).toEqual([expect.objectContaining({ ref: notebook.ref })]);
+        expect(
+            binder.listRelatedDocuments(instance.ref, { direction: "used-by" })[
+                "llmconversation-of"
+            ],
+        ).toEqual([expect.objectContaining({ ref: conversation.ref })]);
         expect(
             (await binder.getDocumentSnapshotFromRef({ id: "missing", version: null })).tag,
         ).toBe("Err");
