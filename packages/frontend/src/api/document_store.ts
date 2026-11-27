@@ -1,9 +1,21 @@
-import { applyPatches, diff, getHeads, type Heads, load, save, toJS } from "@automerge/automerge";
+import {
+    applyPatches,
+    diff,
+    getHeads,
+    type Heads,
+    load,
+    save,
+    spans,
+    toJS,
+    updateSpans,
+} from "@automerge/automerge";
 import { DocHandle, generateAutomergeUrl, parseAutomergeUrl } from "@automerge/automerge-repo";
 import type { UserState } from "catcolab-api/src/user_state";
 import type { Auth } from "firebase/auth";
+import invariant from "tiny-invariant";
 
-import type { Document } from "catcolab-document-types";
+import { Nb } from "catcolab-document-methods";
+import type { Document, Notebook } from "catcolab-document-types";
 import {
     type Binder,
     createBinder,
@@ -141,6 +153,17 @@ export function createApiDocumentStore(api: Api, meta: MetaDocument): ApiDocumen
         },
         getDocumentSnapshot: (handle) => makeDocumentSnapshot(handle.automergeHandle),
         changeDocument: (handle, fn) => handle.automergeHandle.change(fn),
+        duplicateRichTextCell: (handle, cellId) => {
+            let copyId: string | undefined;
+            handle.automergeHandle.change((doc) => {
+                invariant(
+                    "notebook" in doc,
+                    "Invalid notebook given to store.duplicateRichTextCell",
+                );
+                copyId = duplicateRichTextCell(doc.notebook, cellId);
+            });
+            return copyId;
+        },
         subscribe: (handle, callback) => {
             const onChange = () => callback(handle);
             handle.automergeHandle.on("change", onChange);
@@ -178,6 +201,30 @@ export function createApiDocumentStore(api: Api, meta: MetaDocument): ApiDocumen
             });
         },
     };
+}
+
+/* Duplicate an Automerge Prosemirror rich-text cell.
+ *
+ * FIXME: Once we switch to using `catcolab-documents` for editors we shouldn't
+ * need to export this utility. */
+export function duplicateRichTextCell(
+    notebook: Notebook<unknown>,
+    cellId: string,
+): string | undefined {
+    const index = notebook.cellOrder.indexOf(cellId);
+
+    invariant(index !== -1, `Invalid cellId given to duplicateRichTextCell: ${cellId}`);
+    invariant(
+        notebook.cellContents[cellId]?.tag === "rich-text",
+        `Non rich-text cell given to duplicateRichTextCell: ${cellId}`,
+    );
+
+    const contentPath = (id: string) => ["cellContents", id, "content"];
+    const content = spans(notebook, contentPath(cellId));
+    const copy = Nb.newRichTextCell();
+    Nb.insertCellAtIndex(notebook, copy, index + 1);
+    updateSpans(notebook, contentPath(copy.id), content);
+    return copy.id;
 }
 
 const snapshotCache = new WeakMap<
