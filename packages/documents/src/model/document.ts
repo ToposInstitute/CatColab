@@ -6,7 +6,6 @@ import {
     type AnyCellType,
     type CellTypeOf,
     type EquationType,
-    type MorphismEndpoints,
     type MorphismEndpointValue,
     type MorphismType,
     type MorphismTypesOf,
@@ -95,8 +94,7 @@ function shapeSupportsCell(shape: Shape, type: AnyCellType): boolean {
         case "object":
             return findObjectType(shape, type.obType) !== undefined;
         case "morphism": {
-            const required = (type as MorphismType & { readonly endpoints?: MorphismEndpoints })
-                .endpoints;
+            const required = type.endpoints;
             return (
                 Object.values(shape.morphisms ?? {}).some((candidate) => {
                     if (!morphismTypesEqual(candidate.morType, type.morType)) {
@@ -105,9 +103,7 @@ function shapeSupportsCell(shape: Shape, type: AnyCellType): boolean {
                     if (required === undefined) {
                         return true;
                     }
-                    const endpoints = (
-                        candidate as MorphismType & { readonly endpoints?: MorphismEndpoints }
-                    ).endpoints;
+                    const endpoints = candidate.endpoints;
                     return (
                         endpoints !== undefined &&
                         morphismEndpointsEqual(endpoints.domain, required.domain) &&
@@ -270,8 +266,7 @@ export function modelNotebookFromStore<Handle, S extends Shape, Version>(
             const judgment = Model.newMorphismDecl(type.morType);
             judgment.name = morphism.label ?? "";
             const data = getNotebookData(store, handle);
-            const endpoints = (type as MorphismType & { readonly endpoints?: MorphismEndpoints })
-                .endpoints;
+            const endpoints = type.endpoints;
             judgment.dom = obFromMorphismEndpoint(data, endpoints?.domain, morphism.from);
             judgment.cod = obFromMorphismEndpoint(data, endpoints?.codomain, morphism.to);
             return appendCell(Nb.newFormalCell<ModelJudgment>(judgment)) as AddedCellOf<S, T>;

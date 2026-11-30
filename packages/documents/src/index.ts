@@ -92,6 +92,8 @@ export type {
     MorphismEndpointValue,
     MorphismEndpoints,
     MorphismType,
+    MorphismWithEndpoints,
+    MorphismWithoutEndpoints,
     ObjectType,
     Shape,
 } from "./shape";
