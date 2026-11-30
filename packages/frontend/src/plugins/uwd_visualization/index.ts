@@ -7,10 +7,10 @@ const contributions = [
         label: "Composition pattern",
         description:
             "Visualize the composition pattern of the model as an undirected wiring diagram",
-        help: "composition-pattern",
         analysisType: "model",
         scope: {}, // Applicable to any model.
         load: async () => (await import("./uwd_visualization")).default,
+        loadHelp: async () => (await import("./help.mdx")).default,
     } satisfies ModelAnalysisContribution,
 ];
 

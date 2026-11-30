@@ -6,12 +6,12 @@ const contributions = [
         name: "subreachability",
         label: "Sub-reachability check",
         description: "Check that forbidden tokenings are unreachable",
-        help: "subreachability",
         analysisType: "model",
         scope: {
             theory: ["petri-net"],
         },
         load: async () => (await import("./subreachability")).default,
+        loadHelp: async () => (await import("./help.mdx")).default,
     } satisfies ModelAnalysisContribution,
 ];
 

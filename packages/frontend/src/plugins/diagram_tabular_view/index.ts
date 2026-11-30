@@ -6,7 +6,6 @@ const contributions = [
         name: "view",
         label: "Table view",
         description: "Visualize the instance as a table",
-        help: "tabularview",
         analysisType: "diagram",
         scope: {
             theory: ["simple-schema"],

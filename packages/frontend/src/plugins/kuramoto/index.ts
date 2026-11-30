@@ -7,7 +7,6 @@ const contributions = [
         name: "simulation",
         label: "Kuramoto dynamics",
         description: "Simulate the system using the Kuramoto dynamical model",
-        help: "kuramoto",
         analysisType: "model",
         scope: {
             theory: ["power-system"],

@@ -6,12 +6,12 @@ const contributions = [
         name: "model",
         label: "Visualization",
         description: "Visualize the model as a graph",
-        help: "visualization",
         analysisType: "model",
         scope: {
             doctrine: ["discrete"],
         },
         load: async () => (await import("./model_graph")).default,
+        loadHelp: async () => (await import("./help.mdx")).default,
     } satisfies ModelAnalysisContribution,
     {
         type: "analysis",
@@ -23,6 +23,7 @@ const contributions = [
             doctrine: ["discrete"],
         },
         load: async () => (await import("./diagram_graph")).default,
+        loadHelp: async () => (await import("./help.mdx")).default,
     } satisfies DiagramAnalysisContribution,
     {
         type: "analysis",
@@ -34,6 +35,7 @@ const contributions = [
             theory: ["petri-net"],
         },
         load: async () => (await import("./petri_net_visualization")).default,
+        loadHelp: async () => (await import("./help.mdx")).default,
     } satisfies ModelAnalysisContribution,
     {
         type: "analysis",
@@ -45,6 +47,7 @@ const contributions = [
             theory: ["primitive-stock-flow", "primitive-signed-stock-flow"],
         },
         load: async () => (await import("./stock_flow_diagram")).default,
+        loadHelp: async () => (await import("./help.mdx")).default,
     } satisfies ModelAnalysisContribution,
 ];
 

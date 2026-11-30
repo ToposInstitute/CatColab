@@ -1,3 +1,5 @@
+import type { Component } from "solid-js";
+
 import type { AnalysisType } from "catcolab-document-types";
 import type { Doctrine } from "catlog-wasm";
 import type { DiagramAnalysisBuilder, ModelAnalysisBuilder } from "../analysis";
@@ -16,9 +18,6 @@ export type AnalysisManifest = {
     /** Short description of analysis. */
     description?: string;
 
-    /** Name of the help page (excluding file extension) for the analysis, if any. */
-    help?: string;
-
     /** Type of entity that analysis is of: model, diagram, etc. */
     analysisType: AnalysisType;
 
@@ -36,11 +35,13 @@ export type AnalysisManifest = {
 type ModelAnalysisContributionContent = AnalysisManifest & {
     analysisType: "model";
     load: (manifest: AnalysisManifest) => Promise<ModelAnalysisBuilder<unknown>>;
+    loadHelp?: () => Promise<Component>;
 };
 
 type DiagramAnalysisContributionContent = AnalysisManifest & {
     analysisType: "diagram";
     load: (manifest: AnalysisManifest) => Promise<DiagramAnalysisBuilder<unknown>>;
+    loadHelp?: () => Promise<Component>;
 };
 
 export type AnalysisContributionContent =

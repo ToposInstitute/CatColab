@@ -6,12 +6,12 @@ const contributions = [
         name: "schema-export",
         label: "SQL schema",
         description: "Produce SQL DML from this schema",
-        help: "sql",
         analysisType: "model",
         scope: {
             theory: ["simple-schema"],
         },
         load: async () => (await import("./sql_export")).default,
+        loadHelp: async () => (await import("./help.mdx")).default,
     } satisfies ModelAnalysisContribution,
 ];
 

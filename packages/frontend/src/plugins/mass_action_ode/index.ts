@@ -13,7 +13,6 @@ const contributions = [
         name: "petri-net-simulation",
         label: "Mass-action dynamics",
         description: "Simulate the system using the law of mass action",
-        help: "mass-action",
         analysisType: "model",
         scope: {
             theory: ["petri-net"],
@@ -23,13 +22,13 @@ const contributions = [
                 (await import("./bindings/sym_monoidal_category")).massAction,
             ratesHaveGranularity: true,
         }),
+        loadHelp: async () => (await import("./help/petri_net_simulation.mdx")).default,
     },
     {
         type: "analysis",
         name: "petri-net-equations",
         label: "Mass-action dynamics equations",
         description: "Display the symbolic mass-action dynamics equations",
-        help: "mass-action-equations",
         analysisType: "model",
         scope: {
             theory: ["petri-net"],
@@ -39,13 +38,13 @@ const contributions = [
                 (await import("./bindings/sym_monoidal_category")).massActionEquations,
             ratesHaveGranularity: true,
         }),
+        loadHelp: async () => (await import("./help/equations.mdx")).default,
     },
     {
         type: "analysis",
         name: "primitive-stock-flow-simulation",
         label: "Mass-action dynamics",
         description: "Simulate the system using the law of mass action",
-        help: "mass-action",
         analysisType: "model",
         scope: {
             theory: ["primitive-stock-flow"],
@@ -55,13 +54,13 @@ const contributions = [
             ratesHaveGranularity: false,
             transitionType: flowType,
         }),
+        loadHelp: async () => (await import("./help/stock_flow_simulation.mdx")).default,
     },
     {
         type: "analysis",
         name: "primitive-stock-flow-equations",
         label: "Mass-action dynamics equations",
         description: "Display the symbolic mass-action dynamics equations",
-        help: "mass-action-equations",
         analysisType: "model",
         scope: {
             theory: ["primitive-stock-flow"],
@@ -71,13 +70,13 @@ const contributions = [
                 (await import("./bindings/category_links")).massActionEquations,
             ratesHaveGranularity: false,
         }),
+        loadHelp: async () => (await import("./help/equations.mdx")).default,
     },
     {
         type: "analysis",
         name: "primitive-signed-stock-flow-simulation",
         label: "Mass-action dynamics",
         description: "Simulate the system using the law of mass action",
-        help: "mass-action",
         analysisType: "model",
         scope: {
             theory: ["primitive-signed-stock-flow"],
@@ -88,13 +87,13 @@ const contributions = [
             ratesHaveGranularity: false,
             transitionType: flowType,
         }),
+        loadHelp: async () => (await import("./help/simulation.mdx")).default,
     },
     {
         type: "analysis",
         name: "primitive-signed-stock-flow-equations",
         label: "Mass-action dynamics equations",
         description: "Display the symbolic mass-action dynamics equations",
-        help: "mass-action-equations",
         analysisType: "model",
         scope: {
             theory: ["primitive-signed-stock-flow"],
@@ -104,6 +103,7 @@ const contributions = [
                 (await import("./bindings/category_signed_links")).massActionEquations,
             ratesHaveGranularity: false,
         }),
+        loadHelp: async () => (await import("./help/equations.mdx")).default,
     },
 ] satisfies ModelAnalysisContribution[];
 

@@ -7,7 +7,6 @@ export const contributions = [
         name: "reg-net-positive-loops",
         label: "Positive feedback",
         description: "Analyze the network for positive feedback loops",
-        help: "loops",
         analysisType: "model",
         scope: {
             theory: ["reg-net"],
@@ -15,13 +14,13 @@ export const contributions = [
         load: loadMotifFindingAnalysis(
             async () => (await import("../bindings/signed_category")).positiveLoops,
         ),
+        loadHelp: async () => (await import("../help/reg_net_positive_loops.mdx")).default,
     },
     {
         type: "analysis",
         name: "reg-net-negative-loops",
         label: "Negative feedback",
         description: "Analyze the network for negative feedback loops",
-        help: "loops",
         analysisType: "model",
         scope: {
             theory: ["reg-net"],
@@ -29,5 +28,6 @@ export const contributions = [
         load: loadMotifFindingAnalysis(
             async () => (await import("../bindings/signed_category")).negativeLoops,
         ),
+        loadHelp: async () => (await import("../help/reg_net_negative_loops.mdx")).default,
     },
 ] satisfies ModelAnalysisContribution[];

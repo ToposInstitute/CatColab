@@ -1,10 +1,10 @@
 import { Title } from "@solidjs/meta";
 import { useParams } from "@solidjs/router";
-import { createResource, For, type JSXElement, lazy, Show, useContext } from "solid-js";
+import { type Component, createResource, For, Show, useContext } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import invariant from "tiny-invariant";
 
-import { PluginRegistryContext } from "../plugin";
+import { PluginRegistryContext, type ResolvedAnalysisManifest } from "../plugin";
 import { type Theory, TheoryLibraryContext } from "../theory";
 
 /** Help page for a theory in the standard library. */
@@ -36,16 +36,19 @@ export default function LogicHelpPage() {
 }
 
 function LogicHelpDetail(props: { theory: Theory }) {
-    const modelAnalyses = useModelAnalyses(() => props.theory);
+    const plugins = useContext(PluginRegistryContext);
+    invariant(plugins, "Plugin registry must be provided as context");
+
+    const modelAnalyses = () =>
+        plugins.modelAnalyses({ doctrine: props.theory.theory.doctrine, theory: props.theory.id });
 
     const [content] = createResource(
         () => props.theory.id,
-        async (theoryId) => {
+        async (theoryId): Promise<Component<{ theory: Theory }>> => {
             try {
-                return await import(`./logics/${theoryId}.mdx`);
+                return (await import(`./logics/${theoryId}.mdx`)).default;
             } catch {
-                const fallback = await import("./logics/logic-help-not-found.mdx");
-                return fallback;
+                return (await import("./logics/logic-help-not-found.mdx")).default;
             }
         },
     );
@@ -94,47 +97,33 @@ function LogicHelpDetail(props: { theory: Theory }) {
                 </div>
             </Show>
             <Show when={content()}>
-                {(module) => <Dynamic component={module().default} theory={props.theory} />}
+                {(content) => <Dynamic component={content()} theory={props.theory} />}
+            </Show>
+            <Show when={modelAnalyses().length > 0}>
+                <h2>Analyses</h2>
+                <For each={modelAnalyses()}>
+                    {(analysis) => <AnalysisHelp analysis={analysis} />}
+                </For>
             </Show>
         </>
     );
 }
 
-export type HelpAnalysisProps = {
-    theory: Theory;
-    analysisId: string;
-    children?: JSXElement;
-};
-
-/** Documentation for an analysis of a theory. */
-export function HelpAnalysisById(props: HelpAnalysisProps) {
-    const modelAnalyses = useModelAnalyses(() => props.theory);
-    const analysis = () => modelAnalyses().find((a) => a.id === props.analysisId);
-
-    return (
-        <Show when={analysis()}>
-            {(analysis) => {
-                const HelpComponent = analysis
-                    ? lazy(() => import(`./analysis/${analysis().help}.mdx`))
-                    : null;
-
-                return (
-                    <div class="help-analysis-pane">
-                        <h3>{analysis().label}</h3>
-                        <p class="help-analysis-pane-description">{analysis().description}</p>
-                        {props.children}
-                        {HelpComponent && <Dynamic component={HelpComponent} />}
-                    </div>
-                );
-            }}
-        </Show>
-    );
-}
-
-/** Gets the manifests of the model analyses available for a theory. */
-function useModelAnalyses(theory: () => Theory) {
+/** Documentation for an analysis, contributed by its plugin. */
+function AnalysisHelp(props: { analysis: ResolvedAnalysisManifest }) {
     const plugins = useContext(PluginRegistryContext);
     invariant(plugins, "Plugin registry must be provided as context");
 
-    return () => plugins.modelAnalyses({ doctrine: theory().theory.doctrine, theory: theory().id });
+    const [helpComponent] = createResource(
+        () => props.analysis.id,
+        (id) => plugins.analysisHelp(id),
+    );
+
+    return (
+        <div class="help-analysis-pane">
+            <h3>{props.analysis.label}</h3>
+            <p class="help-analysis-pane-description">{props.analysis.description}</p>
+            <Dynamic component={helpComponent()} />
+        </div>
+    );
 }

@@ -7,7 +7,6 @@ export const contributions = [
         name: "causal-loop-negative-loops",
         label: "Balancing loops",
         description: "Analyze the diagram for balancing loops",
-        help: "loops",
         analysisType: "model",
         scope: {
             theory: ["causal-loop"],
@@ -15,13 +14,13 @@ export const contributions = [
         load: loadMotifFindingAnalysis(
             async () => (await import("../bindings/signed_category")).negativeLoops,
         ),
+        loadHelp: async () => (await import("../help/causal_loop_negative_loops.mdx")).default,
     },
     {
         type: "analysis",
         name: "causal-loop-positive-loops",
         label: "Reinforcing loops",
         description: "Analyze the diagram for reinforcing loops",
-        help: "loops",
         analysisType: "model",
         scope: {
             theory: ["causal-loop"],
@@ -29,5 +28,6 @@ export const contributions = [
         load: loadMotifFindingAnalysis(
             async () => (await import("../bindings/signed_category")).positiveLoops,
         ),
+        loadHelp: async () => (await import("../help/causal_loop_positive_loops.mdx")).default,
     },
 ] satisfies ModelAnalysisContribution[];
