@@ -6,12 +6,12 @@ const contributions = [
         name: "simulation",
         label: "Stochastic mass-action dynamics",
         description: "Simulate a stochastic system using the law of mass action",
-        help: "stochastic-mass-action",
         analysisType: "model",
         scope: {
             theory: ["petri-net"],
         },
         load: async () => (await import("./mass_action_stochastic")).default,
+        loadHelp: async () => (await import("./help.mdx")).default,
     },
 ] satisfies ModelAnalysisContribution[];
 

@@ -6,12 +6,12 @@ const contributions = [
         name: "schema",
         label: "Entity-relationship diagram",
         description: "Visualize the schema as an entity-relationship diagram",
-        help: "schema-erd",
         analysisType: "model",
         scope: {
             theory: ["simple-schema"],
         },
         load: async () => (await import("./erd_visualization")).default,
+        loadHelp: async () => (await import("./help.mdx")).default,
     } satisfies ModelAnalysisContribution,
 ];
 

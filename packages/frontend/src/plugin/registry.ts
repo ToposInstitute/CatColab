@@ -1,3 +1,5 @@
+import type { Component } from "solid-js";
+
 import type { AnalysisType } from "catcolab-document-types";
 import type { Doctrine } from "catlog-wasm";
 import type { AnalysisBuilder, DiagramAnalysisBuilder, ModelAnalysisBuilder } from "../analysis";
@@ -66,29 +68,38 @@ export class PluginRegistry {
 
     /** Gets the builder for an analysis of any type, loading it if necessary. */
     async analysisBuilder(id: string): Promise<AnalysisBuilder<unknown>> {
-        const contribution = this.contributions.get(id);
-        if (!contribution) {
-            throw new Error(`No analysis with ID ${id}`);
-        }
-        return this.load(contribution);
+        return this.load(this.contribution(id));
     }
 
     /** Gets the builder for a model analysis, loading it if necessary. */
     async modelAnalysisBuilder(id: string): Promise<ModelAnalysisBuilder<unknown>> {
-        const contribution = this.contributions.get(id);
-        if (contribution?.analysisType !== "model") {
-            throw new Error(`No model analysis with ID ${id}`);
+        const contribution = this.contribution(id);
+        if (contribution.analysisType !== "model") {
+            throw new Error(`Analysis ${id} should be of a model`);
         }
         return this.load(contribution);
     }
 
     /** Gets the builder for a diagram analysis, loading it if necessary. */
     async diagramAnalysisBuilder(id: string): Promise<DiagramAnalysisBuilder<unknown>> {
-        const contribution = this.contributions.get(id);
-        if (contribution?.analysisType !== "diagram") {
-            throw new Error(`No diagram analysis with ID ${id}`);
+        const contribution = this.contribution(id);
+        if (contribution.analysisType !== "diagram") {
+            throw new Error(`Analysis ${id} should be of a diagram`);
         }
         return this.load(contribution);
+    }
+
+    /** Gets the help page for an analysis, if it has one. */
+    async analysisHelp(id: string): Promise<Component | undefined> {
+        return this.contribution(id).loadHelp?.();
+    }
+
+    private contribution(id: string): ResolvedAnalysisContribution {
+        const contribution = this.contributions.get(id);
+        if (!contribution) {
+            throw new Error(`No analysis with ID ${id}`);
+        }
+        return contribution;
     }
 
     private load(

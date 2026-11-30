@@ -1,0 +1,14 @@
+A **tokening** of a Petri net assigns some number of tokens to each place. A transition can **fire** by removing a token from each of its inputs and adding a token to each of its outputs. Given an initial tokening, we are concerned with all of the possible tokenings that can be arrived at via some sequence of transitions firing. This is usually infinite. Sometimes we care about a particular tokening as "forbidden": we care about confirming that no sequence of transitions firing could ever reach state for which includes the forbidden state.
+
+This analysis shows a ❌ if there does exist any reachable tokening from the given initial one which is greater or equal to the given forbidden one, and shows a ✅ otherwise.
+
+_Note:_ we are _not_ checking that the forbidden state is reached exactly, just whether _some_ state which is strictly larger than the forbidden state can be reached.
+
+#### User inputs
+
+<dl>
+    <dt>Initial tokens: $\mathbb{N}$</dt>
+    <dd>Some number of tokens for each place, describing the initial tokening</dd>
+    <dt>Forbidden tokens: $\mathbb{N}$</dt>
+    <dd>Some number of tokens for each place, describing the forbidden tokening</dd>
+</dl>

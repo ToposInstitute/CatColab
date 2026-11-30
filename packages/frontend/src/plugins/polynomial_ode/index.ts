@@ -7,7 +7,6 @@ const contributions = [
         name: "polynomial-ode-simulation",
         label: "Polynomial ODE simulation",
         description: "Simulate the system",
-        help: "polynomial-ode-simulation",
         analysisType: "model",
         scope: {
             theory: ["polynomial-ode"],
@@ -23,7 +22,6 @@ const contributions = [
         name: "polynomial-ode-equations",
         label: "Polynomial ODE equations",
         description: "Display the symbolic equations",
-        help: "polynomial-ode-equations",
         analysisType: "model",
         scope: {
             theory: ["polynomial-ode"],
@@ -38,7 +36,6 @@ const contributions = [
         name: "signed-polynomial-ode-simulation",
         label: "Polynomial ODE simulation",
         description: "Simulate the system",
-        help: "polynomial-ode-simulation",
         analysisType: "model",
         scope: {
             theory: ["signed-polynomial-ode"],
@@ -54,7 +51,6 @@ const contributions = [
         name: "signed-polynomial-ode-equations",
         label: "Polynomial ODE equations",
         description: "Display the symbolic equations",
-        help: "polynomial-ode-equations",
         analysisType: "model",
         scope: {
             theory: ["signed-polynomial-ode"],
