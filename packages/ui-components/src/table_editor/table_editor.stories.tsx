@@ -26,6 +26,18 @@ export const HideTable: Story = {
     render: () => <EditableTables initialSpecs={[teamSpec, personSpec]} hideable />,
 };
 
+export const EmptyTables: Story = {
+    render: () => (
+        <EditableTables
+            initialSpecs={[
+                { ...teamSpec, rows: [] },
+                { id: "marker", label: "Marker", columns: [], rows: [] },
+            ]}
+            hideable
+        />
+    ),
+};
+
 export const EditingBooleans: Story = {
     render: () => (
         <EditableTables

@@ -36,6 +36,7 @@ type TableGridProps = {
 /** The truly editable part of the [`TableEditor`]. */
 export function TableGrid(props: TableGridProps) {
     const viewport = createTableViewport(() => props.table.rows);
+    const noRows = () => props.table.rows.length === 0;
     return (
         <ViewportContext.Provider value={viewport}>
             <GridProvider
@@ -46,9 +47,15 @@ export function TableGrid(props: TableGridProps) {
                 onSetRowLabel={props.onSetRowLabel}
                 onAddRow={props.onAddRow}
             >
-                <div class={styles.scrollViewport}>
+                <div
+                    class={styles.scrollViewport}
+                    hidden={noRows() && props.table.headers.length === 0}
+                >
                     <GridContent {...props} virtualRows={viewport.virtual()} />
                 </div>
+                <Show when={noRows()}>
+                    <p class={styles.emptyState}>No rows yet.</p>
+                </Show>
                 <Show when={props.table.label !== null}>
                     <Footer />
                 </Show>
