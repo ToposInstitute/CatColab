@@ -84,10 +84,12 @@ function LogicHelpDetail(props: { theory: Theory }) {
                             <h3>Analyses</h3>
                             <dl>
                                 <For each={modelAnalyses()}>
-                                    {(typeMeta) => (
+                                    {(analysis) => (
                                         <>
-                                            <dt>{typeMeta.label}</dt>
-                                            <dd>{typeMeta.description}</dd>
+                                            <dt>
+                                                <a href={`#${analysis.id}`}>{analysis.label}</a>
+                                            </dt>
+                                            <dd>{analysis.description}</dd>
                                         </>
                                     )}
                                 </For>
@@ -120,7 +122,7 @@ function AnalysisHelp(props: { analysis: ResolvedAnalysisManifest }) {
     );
 
     return (
-        <div class="help-analysis-pane">
+        <div id={props.analysis.id} class="help-analysis-pane">
             <h3>{props.analysis.label}</h3>
             <p class="help-analysis-pane-description">{props.analysis.description}</p>
             <Dynamic component={helpComponent()} />
