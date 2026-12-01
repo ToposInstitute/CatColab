@@ -30,6 +30,7 @@ import {
     type ModifierKey,
     useChildFocus,
 } from "catcolab-ui-components";
+import { duplicateRichTextCell } from "../api/document_store";
 import { removeProxyAndCopy } from "../util/remove_proxy_and_copy";
 import {
     type CellActions,
@@ -329,19 +330,28 @@ export function NotebookEditor<T>(props: {
                         const cell = props.notebook.cellContents[cellId];
                         invariant(cell, `Failed to find contents for cell '${cellId}'`);
 
-                        if (cell.tag !== "rich-text") {
-                            // oxlint-disable-next-line solid/reactivity -- event handler
-                            cellActions.duplicate = () => {
-                                const index = i();
-                                const plainCell = removeProxyAndCopy(cell);
-                                const newCell = Nb.duplicateCell(plainCell, props.duplicateCell);
-                                // oxlint-disable-next-line solid/reactivity -- event handler
-                                props.changeNotebook((nb) => {
-                                    Nb.insertCellAtIndex(nb, newCell, index + 1);
+                        // oxlint-disable-next-line solid/reactivity -- event handler
+                        cellActions.duplicate = () => {
+                            const changeNotebook = props.changeNotebook;
+                            if (cell.tag === "rich-text") {
+                                let copyId: Uuid | undefined;
+                                changeNotebook((nb) => {
+                                    copyId = duplicateRichTextCell(nb, cellId);
                                 });
-                                cellFocus.setActiveChild(newCell.id);
-                            };
-                        }
+                                if (copyId !== undefined) {
+                                    cellFocus.setActiveChild(copyId);
+                                }
+                                return;
+                            }
+
+                            const index = i();
+                            const plainCell = removeProxyAndCopy(cell);
+                            const newCell = Nb.duplicateCell(plainCell, props.duplicateCell);
+                            changeNotebook((nb) => {
+                                Nb.insertCellAtIndex(nb, newCell, index + 1);
+                            });
+                            cellFocus.setActiveChild(newCell.id);
+                        };
 
                         return (
                             <li>

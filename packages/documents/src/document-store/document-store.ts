@@ -59,6 +59,8 @@ export interface DocumentStore<Handle, Version = unknown> {
     getHandle(ref: DocumentRef): Promise<Result<Handle>>;
     // Apply modifications to a handle.
     changeDocument(handle: Handle, fn: (doc: Document) => void): void;
+    // Optional custom implementation for duplicating rich-text cells.
+    duplicateRichTextCell?(handle: Handle, cellId: string): string | undefined;
     //  Subscribe a callback to document changes. Although onChange has an
     //  initial delivery this is handled by catcolab-documents, this subscribe
     //  does not need to deliver that. Callbacks receive the changed handle;

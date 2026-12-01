@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // The happy-dom environment makes solid-js resolve to its reactive client
 // build, which the reactive projection tests depend on.
-import { spans, splice, splitBlock } from "@automerge/automerge";
+import { mark, spans, splice, splitBlock } from "@automerge/automerge";
 import { Repo } from "@automerge/automerge-repo";
 import type { UserState } from "catcolab-api/src/user_state";
 import { createDocumentDataView, createInstanceValidationView } from "catcolab-documents-solid";
@@ -16,7 +16,7 @@ import {
     type ModelDocument,
     Nb,
 } from "catcolab-document-methods";
-import { createBinder, defineShape, type InstanceDocument } from "catcolab-documents";
+import { createBinder, defineShape, type InstanceDocument, RichText } from "catcolab-documents";
 import { makeLiveDoc } from "./document";
 import { createApiDocumentStore } from "./document_store";
 import type { Api } from "./types";
@@ -297,6 +297,45 @@ describe("API document store", () => {
         const updated = store.getDocumentSnapshot(local.content) as ModelDocument;
         expect(updated.notebook.cellContents[cell.id]?.content).toContain("World");
         expect(view.notebook.cellContents[cell.id]?.content).not.toContain("World");
+    });
+
+    test("duplicates rich text marks and blocks into independent cells", async () => {
+        const { schema, schemaAutomergeHandle } = await createFixtureWithSchema();
+        const source = schema.add(RichText, { content: "" });
+        const following = schema.add(Type, { label: "Following" });
+        const pathFor = (id: string) => ["notebook", "cellContents", id, "content"];
+        const sourcePath = pathFor(source.id);
+
+        schemaAutomergeHandle.change((doc) => {
+            splitBlock(doc, sourcePath, 0, { type: "heading", attrs: { level: 2 } });
+            splice(doc, sourcePath, 1, 0, "Hello");
+            mark(doc, sourcePath, { start: 1, end: 6, expand: "both" }, "bold", true);
+        });
+
+        const original = spans(schemaAutomergeHandle.doc(), sourcePath);
+        expect(original.map((span) => span.type)).toEqual(["block", "text"]);
+        expect(original[1]).toMatchObject({ value: "Hello", marks: { bold: true } });
+        const copy = schema.duplicate(source);
+        if (!copy) {
+            throw new Error("expected rich text copy");
+        }
+        const copyId = copy.id;
+        expect(copyId).not.toBe(source.id);
+        expect(schemaAutomergeHandle.doc().notebook.cellOrder).toEqual([
+            source.id,
+            copyId,
+            following.id,
+        ]);
+        const copyPath = pathFor(copyId);
+        expect(spans(schemaAutomergeHandle.doc(), copyPath)).toEqual(original);
+
+        schemaAutomergeHandle.change((doc) => splice(doc, copyPath, 6, 0, "!"));
+        expect(spans(schemaAutomergeHandle.doc(), sourcePath)).toEqual(original);
+        const editedCopy = spans(schemaAutomergeHandle.doc(), copyPath);
+        expect(editedCopy[1]).toMatchObject({ value: "Hello!" });
+
+        schemaAutomergeHandle.change((doc) => splice(doc, sourcePath, 1, 5, "Goodbye"));
+        expect(spans(schemaAutomergeHandle.doc(), copyPath)).toEqual(editedCopy);
     });
 
     test("resolves local refs to canonical cached handles", async () => {
