@@ -6,9 +6,10 @@ import type {
     ApiDocumentVersion,
     DocRef,
     LiveDoc,
+    LiveDocWithRef,
 } from "../api";
 import type { LiveModelDoc, ModelLibrary } from "../model";
-import { instanceShapes, shapeForTheory as shapeForTheoryIn } from "../model/shapes";
+import { findShapeForTheory, instanceShapes } from "../model/shapes";
 
 type SupportedInstanceShape = (typeof instanceShapes)[number];
 
@@ -37,8 +38,8 @@ export type LiveInstanceDoc = {
 };
 
 /** Look up the shape for a theory that supports data instances, if any. */
-export function shapeForTheory(theory?: string) {
-    return shapeForTheoryIn(instanceShapes, theory);
+export function instanceShapeForTheory(theory?: string) {
+    return findShapeForTheory(instanceShapes, theory);
 }
 
 function enlivenInstance(
@@ -71,7 +72,7 @@ export async function getLiveInstance(
     }
     const liveModel = await models.getLiveModel(liveDoc.doc.instanceOf._id);
 
-    const shape = shapeForTheory(liveModel.liveDoc.doc.theory);
+    const shape = instanceShapeForTheory(liveModel.liveDoc.doc.theory);
     if (!shape) {
         throw new Error(
             `Data instances are not supported for theory "${liveModel.liveDoc.doc.theory}".`,
@@ -100,18 +101,14 @@ export async function getLiveInstance(
 export async function createInstance(
     api: Api,
     binder: ApiBinder,
-    modelRefId: string,
+    { liveDoc, docRef }: LiveDocWithRef,
 ): Promise<string> {
-    const ref = { id: modelRefId, version: null, server: api.serverHost };
-    const snapshot = await binder.getDocumentSnapshotFromRef(ref);
-    if (snapshot.tag === "Err") {
-        throw new Error(snapshot.content.map((issue) => issue.message).join("\n"));
-    }
-    const document = snapshot.content;
-    if (!("theory" in document) || typeof document.theory !== "string") {
+    const ref = { id: docRef.refId, version: null, server: api.serverHost };
+    const document = liveDoc.doc;
+    if (document.type !== "model" || typeof document.theory !== "string") {
         throw new Error("Cannot create a data instance of a document without a theory.");
     }
-    const shape = shapeForTheory(document.theory);
+    const shape = instanceShapeForTheory(document.theory);
     if (!shape) {
         throw new Error(`Data instances are not supported for theory "${document.theory}".`);
     }
