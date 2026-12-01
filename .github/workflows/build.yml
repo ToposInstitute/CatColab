@@ -374,7 +374,7 @@ jobs:
         if: steps.cache-gaios-build.outputs.cache-hit != 'true'
         run: |
           nix develop --command pnpm install
-          nix develop --command pnpm --filter ./packages/gaios run build-deps
+          nix develop --command pnpm --filter ./packages/gaios run build:deps
           nix develop --command pnpm --filter ./packages/gaios run build
 
       - name: Report cache status

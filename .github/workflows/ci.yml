@@ -120,7 +120,8 @@ jobs:
 
       - name: Format/linting/import sorting
         run: |
-          nix develop --command pnpm --filter "./packages/*" run build:deps
+          # Packages can generate the same WASM outputs; build them sequentially.
+          nix develop --command pnpm --filter "./packages/*" --workspace-concurrency=1 run build:deps
           nix develop --command pnpm --filter "./packages/*" run ci
 
       - name: Typescript documents package tests

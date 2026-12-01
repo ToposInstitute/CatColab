@@ -8,9 +8,10 @@
         ".": "./src/index.ts"
     },
     "scripts": {
+        "build:deps": "../../build.py document-types-wasm catlog-wasm-browser",
         "format": "oxfmt .",
         "lint": "oxlint --fix && oxfmt .",
-        "check": "tsc && pnpm run lint",
+        "check": "pnpm run build:deps && tsc && pnpm run lint",
         "ci": "tsc && oxlint --deny-warnings && oxfmt --check .",
         "test": "vitest run"
     },

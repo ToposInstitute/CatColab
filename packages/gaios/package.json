@@ -10,12 +10,12 @@
         ".": "./dist/index.js"
     },
     "scripts": {
-        "build-deps": "pnpm --prefix ../frontend run build:deps",
+        "build:deps": "pnpm --prefix ../frontend run build:deps",
         "build": "vite build",
         "push": "pnpm build && pushwork sync",
         "format": "oxfmt .",
         "lint": "oxlint --fix && oxfmt . && stylelint --allow-empty-input 'src/**/*.css' --fix",
-        "check": "pnpm run lint && tsc",
+        "check": "pnpm run build:deps && pnpm run lint && tsc",
         "ci": "tsc --noEmit && oxlint --deny-warnings && oxfmt --check . && stylelint --allow-empty-input 'src/**/*.css'",
         "watch": "nodemon --watch src -e js,tsx,ts,tsx,css,json --exec 'pnpm build && pnpm push'"
     },
