@@ -36,6 +36,7 @@ import {
     type ScopedLLMConversation,
     useLLMConversationsOf,
 } from "../llm_conversation/use_llm_conversations_of";
+import { shapeForTheory } from "../model/shapes";
 import { INITIAL_USER_STATE, useUserState } from "../user/user_state_context";
 import { UserStateProvider } from "../user/user_state_provider";
 import { ApiContext, BinderContext } from "./context";
@@ -870,7 +871,7 @@ function conversationScopeFixture() {
             return () => listeners.delete(listener);
         },
     };
-    const binder = createBinder({ ...store, meta });
+    const binder = createBinder({ ...store, meta }, { shapeForTheory });
     return { binder, meta, replace, stop };
 }
 
@@ -939,26 +940,52 @@ describe("LLM conversations in document scope", () => {
         }
     });
 
+    test("keeps conversations from resolvable attachments when another attachment fails", async () => {
+        const { binder, stop } = conversationScopeFixture();
+        const notebook = await binder.createNotebook(SimpleSchema, { title: "Schema" });
+        const unsupported = await binder.createNotebook(
+            { theory: "unregistered" },
+            {
+                title: "Unsupported",
+            },
+        );
+        const conversation = await binder.createLLMConversation(notebook, "test", {
+            title: "Visible",
+        });
+        await binder.createLLMConversation(unsupported, "test", { title: "Skipped" });
+        const owner = mountConversationScope(binder, [unsupported.ref.id, notebook.ref.id]);
+        try {
+            await expect
+                .poll(() => owner.conversations()?.map(({ conversation }) => conversation.ref.id))
+                .toEqual([conversation.ref.id]);
+        } finally {
+            owner.dispose();
+            stop();
+        }
+    });
+
     test("updates for newly related documents, conversation creation, and deletion", async () => {
         const { binder, meta, replace, stop } = conversationScopeFixture();
         const notebook = await binder.createNotebook(SimpleSchema, { title: "Schema" });
-        const getSnapshot = vi.spyOn(binder, "getDocumentSnapshotFromRef");
+        const resolveDocument = vi.spyOn(binder, "resolveSupportedDocument");
         const owner = mountConversationScope(binder, [notebook.ref.id]);
         try {
             await expect.poll(() => owner.conversations()).toEqual([]);
-            expect(getSnapshot).not.toHaveBeenCalled();
+            expect(resolveDocument).not.toHaveBeenCalled();
             const result = await binder.createInstance(notebook, { title: "New instance" });
             if (result.tag === "Err") {
                 throw new Error("Expected instance");
             }
-            expect(getSnapshot).not.toHaveBeenCalled();
+            expect(resolveDocument).not.toHaveBeenCalled();
             const conversation = await binder.createLLMConversation(result.content, "test", {
                 title: "New conversation",
             });
             await expect
                 .poll(() => owner.conversations()?.map(({ conversation }) => conversation.ref.id))
                 .toEqual([conversation.ref.id]);
-            expect(getSnapshot.mock.calls.map(([ref]) => ref.id)).toContain(result.content.ref.id);
+            expect(resolveDocument.mock.calls.map(([ref]) => ref.id)).toContain(
+                result.content.ref.id,
+            );
             const data = structuredClone(meta.data()) as MetaDocumentData;
             data.documents[conversation.ref.id]!.deletedAt = Date.now();
             replace(data);

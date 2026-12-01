@@ -12,7 +12,7 @@ export type {
     RelationInfo,
 } from "./meta_document";
 export { CellKind } from "./model/cell";
-export type { Binder } from "./binder";
+export type { Binder, BinderOptions } from "./binder";
 export type { DocumentChange, DocumentRef, DocumentStore } from "./document-store";
 
 export type { DeepReadonly } from "./util/deep-readonly";

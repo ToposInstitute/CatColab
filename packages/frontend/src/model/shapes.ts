@@ -20,8 +20,7 @@ import { UnaryDEC } from "catcolab-logics/unary-dec";
 import type { ModelDocument, Notebook, Shape } from "catcolab-documents";
 import type { ApiDocumentHandle, ApiDocumentVersion } from "../api";
 
-/** Shapes of model notebooks that can be loaded through a document binder. */
-export const notebookShapes = [
+const theoryShapes = [
     Empty,
     SimpleOlog,
     SimpleSchema,
@@ -38,11 +37,11 @@ export const notebookShapes = [
     PowerSystem,
 ] as const;
 
-type NotebookShape = (typeof notebookShapes)[number];
+type TheoryShape = (typeof theoryShapes)[number];
 
 /** A model notebook loaded through a frontend document binder. */
 export type ApiNotebook = Notebook<
-    NotebookShape,
+    TheoryShape,
     ModelDocument,
     ApiDocumentHandle,
     ApiDocumentVersion
@@ -51,8 +50,13 @@ export type ApiNotebook = Notebook<
 /** Shapes whose models can have data instances. */
 export const instanceShapes = [SimpleOlog, SimpleSchema] as const;
 
+/** Look up the shape for a theory among all supported theory shapes. */
+export function shapeForTheory(theory?: string): TheoryShape | undefined {
+    return findShapeForTheory(theoryShapes, theory);
+}
+
 /** Look up the shape for a theory among the given shapes, if any. */
-export function shapeForTheory<ShapeType extends Shape & { theory: string }>(
+export function findShapeForTheory<ShapeType extends Shape & { theory: string }>(
     shapes: ReadonlyArray<ShapeType>,
     theory?: string,
 ): ShapeType | undefined {

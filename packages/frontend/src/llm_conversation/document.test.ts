@@ -31,7 +31,9 @@ type Fixture = Awaited<ReturnType<typeof makeFixture>>;
 
 async function makeFixture(withInstance = false) {
     const store = createInMemoryStore();
-    const binder = createBinder(store);
+    const binder = createBinder(store, {
+        shapeForTheory: (theory) => (theory === SimpleSchema.theory ? SimpleSchema : undefined),
+    });
     const schema = await binder.createNotebook(SimpleSchema, { title: "Company schema" });
     let attachment: typeof schema | Instance<typeof SimpleSchema, Document, Document> = schema;
     let instance: Instance<typeof SimpleSchema, Document, Document> | undefined;
