@@ -8,11 +8,12 @@
         "./*": "./src/*.ts"
     },
     "scripts": {
+        "build:deps": "../../build.py document-types-wasm catlog-wasm-browser",
         "format": "oxfmt .",
         "lint": "oxlint --fix && oxfmt .",
         "test": "vitest run",
         "test:watch": "vitest",
-        "check": "tsc -p tsconfig.test.json && pnpm run lint",
+        "check": "pnpm run build:deps && tsc -p tsconfig.test.json && pnpm run lint",
         "ci": "tsc -p tsconfig.test.json && oxlint --deny-warnings && oxfmt --check ."
     },
     "dependencies": {

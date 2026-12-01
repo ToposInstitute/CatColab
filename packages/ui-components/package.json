@@ -9,9 +9,10 @@
     },
     "scripts": {
         "build:tcm": "tcm --silent -p 'src/**/*.module.css' .",
+        "build:deps": "../../build.py document-types-wasm catlog-wasm-browser && pnpm run build:tcm",
         "format": "oxfmt .",
         "lint": "oxlint --fix && oxfmt . &&  stylelint 'src/**/*.css' --fix",
-        "check": "pnpm run build:tcm && pnpm run lint && tsc",
+        "check": "pnpm run build:deps && pnpm run lint && tsc",
         "ci": "pnpm run build:tcm && tsc --noEmit && oxlint --deny-warnings && oxfmt --check . && stylelint 'src/**/*.css'",
         "dev": "pnpm run build:tcm && storybook dev -p 6006 --no-version-updates --no-open",
         "build": "pnpm run build:tcm && NODE_ENV=production storybook build",
