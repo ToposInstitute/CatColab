@@ -3,7 +3,6 @@ import { type Accessor, createMemo, createResource, mapArray, type Resource } fr
 
 import type { DocumentRef } from "catcolab-documents";
 import { useApi, useBinder } from "../api";
-import { resolveSupportedDocument } from "./document_resolution";
 import type { ApiLLMConversation, ApiLLMConversationAttachment } from "./live_doc_compatibility";
 
 export type ScopedLLMConversation = {
@@ -64,11 +63,11 @@ export function useLLMConversationsOf(
         async (current) => {
             const groups = await Promise.all(
                 current.map(async ({ ref, summaries }) => {
-                    const resolved = await resolveSupportedDocument(binder, ref);
-                    if (!resolved) {
+                    const resolved = await binder.resolveSupportedDocument(ref);
+                    if (resolved.tag === "Err") {
                         return [];
                     }
-                    const attachment = resolved.document;
+                    const attachment = resolved.content;
                     return (
                         await Promise.all(
                             summaries.map(async (summary) => {

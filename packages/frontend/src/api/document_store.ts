@@ -14,6 +14,7 @@ import {
     type MetaDocument,
     type Result,
 } from "catcolab-documents";
+import { shapeForTheory } from "../model/shapes";
 import { createApiMetaDocument } from "./meta_document";
 import type { Api } from "./types";
 
@@ -43,7 +44,7 @@ metadata and auth subscriptions.
  */
 export function createApiBinder(api: Api, auth: Auth): ApiBinder {
     const apiMeta = createApiMetaDocument(api, auth);
-    const binder = createBinder(createApiDocumentStore(api, apiMeta.doc));
+    const binder = createBinder(createApiDocumentStore(api, apiMeta.doc), { shapeForTheory });
     return { ...binder, meta: apiMeta.doc, dispose: apiMeta.dispose };
 }
 

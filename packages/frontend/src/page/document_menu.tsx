@@ -9,7 +9,7 @@ import { DocumentTypeIcon, IconButton } from "catcolab-ui-components";
 import { createAnalysis } from "../analysis";
 import { type DocRef, type LiveDoc, useApi, useBinder } from "../api";
 import { createDiagram } from "../diagram";
-import { createInstance, shapeForTheory } from "../instance/live_doc_compatibility";
+import { createInstance, instanceShapeForTheory } from "../instance/live_doc_compatibility";
 import {
     CopyJSONMenuItem,
     DeleteMenuItem,
@@ -74,11 +74,11 @@ export function DocumentMenu(props: {
 
     const canCreateInstance = () =>
         props.liveDoc.doc.type === "model" &&
-        shapeForTheory(props.liveDoc.doc.theory) !== undefined;
+        instanceShapeForTheory(props.liveDoc.doc.theory) !== undefined;
 
     const onNewInstance = async () => {
         invariant(canCreateInstance(), "Data instance creation should be enabled");
-        const newRef = await createInstance(api, binder, props.docRef.refId);
+        const newRef = await createInstance(api, binder, props);
         handleDocCreated("instance", newRef);
     };
 
