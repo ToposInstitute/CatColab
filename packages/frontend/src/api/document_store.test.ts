@@ -87,6 +87,7 @@ function authBinderFixture() {
     const handles = ["alice", "bob"].map((username) =>
         repo.create<UserState>({
             ...structuredClone(INITIAL_USER_STATE),
+            userId: `uid-${username}`,
             profile: { username, displayName: null },
         }),
     );
@@ -268,6 +269,7 @@ async function createFixture() {
     // depending on each other, the way the backend computes relations.
     // The unknown relation type is not a link type: it must be dropped.
     const userState = {
+        ...structuredClone(INITIAL_USER_STATE),
         documents: {
             [schemaRef]: {
                 name: "Schema",
