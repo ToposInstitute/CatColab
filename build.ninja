@@ -1,0 +1,286 @@
+builddir = target/ninja
+
+pool serial_pool
+  depth = 1
+
+rule run_target_command
+  command = $target_command && touch $out
+  description = BUILD $target_name
+  pool = serial_pool
+  restat = 1
+
+build target/ninja/document-types-wasm.stamp | $
+    packages/document-types/pkg/package.json $
+    packages/document-types/pkg/catcolab_document_types.js $
+    packages/document-types/pkg/catcolab_document_types_bg.js $
+    packages/document-types/pkg/catcolab_document_types.d.ts $
+    packages/document-types/pkg/catcolab_document_types_bg.wasm $
+    packages/document-types/pkg/catcolab_document_types_bg.wasm.d.ts $
+    packages/document-types/pkg/README.md: run_target_command Cargo.lock $
+    Cargo.toml build-targets.json build.py $
+    packages/document-types/.cargo/config.toml $
+    packages/document-types/Cargo.toml packages/document-types/README.md $
+    packages/document-types/src/automerge_json.rs $
+    packages/document-types/src/automerge_util.rs $
+    packages/document-types/src/bin/migrate_examples.rs $
+    packages/document-types/src/common_test.rs $
+    packages/document-types/src/lib.rs $
+    packages/document-types/src/test_utils.rs $
+    packages/document-types/src/v0/analysis.rs $
+    packages/document-types/src/v0/api.rs $
+    packages/document-types/src/v0/cell.rs $
+    packages/document-types/src/v0/diagram_judgment.rs $
+    packages/document-types/src/v0/document.rs $
+    packages/document-types/src/v0/mod.rs $
+    packages/document-types/src/v0/model.rs $
+    packages/document-types/src/v0/model_judgment.rs $
+    packages/document-types/src/v0/notebook.rs $
+    packages/document-types/src/v0/path.rs $
+    packages/document-types/src/v0/theory.rs $
+    packages/document-types/src/v1/document.rs $
+    packages/document-types/src/v1/mod.rs $
+    packages/document-types/src/v1/notebook.rs $
+    packages/document-types/src/v2/cell.rs $
+    packages/document-types/src/v2/document.rs $
+    packages/document-types/src/v2/instance.rs $
+    packages/document-types/src/v2/llm_conversation.rs $
+    packages/document-types/src/v2/mod.rs $
+    packages/document-types/src/v2/notebook.rs $
+    packages/document-types/src/v2/rich_text.rs rust-toolchain.toml $
+    tools/build_system/README.md tools/build_system/__init__.py $
+    tools/build_system/build_system.py tools/build_system/retrieve_from_nix.py
+  target_command = wasm-pack build packages/document-types
+  target_name = document-types-wasm
+build document-types-wasm: phony target/ninja/document-types-wasm.stamp
+
+build target/ninja/catlog-wasm-browser.stamp | $
+    packages/catlog-wasm/dist/pkg-browser/package.json $
+    packages/catlog-wasm/dist/pkg-browser/catlog_wasm.js $
+    packages/catlog-wasm/dist/pkg-browser/catlog_wasm_bg.js $
+    packages/catlog-wasm/dist/pkg-browser/catlog_wasm.d.ts $
+    packages/catlog-wasm/dist/pkg-browser/catlog_wasm_bg.wasm $
+    packages/catlog-wasm/dist/pkg-browser/catlog_wasm_bg.wasm.d.ts: $
+    run_target_command Cargo.lock Cargo.toml build-targets.json build.py $
+    packages/catlog-wasm/.cargo/config.toml packages/catlog-wasm/Cargo.toml $
+    packages/catlog-wasm/src/analyses.rs packages/catlog-wasm/src/latex.rs $
+    packages/catlog-wasm/src/lib.rs packages/catlog-wasm/src/model.rs $
+    packages/catlog-wasm/src/model_diagram.rs $
+    packages/catlog-wasm/src/model_diagram_presentation.rs $
+    packages/catlog-wasm/src/model_morphism.rs $
+    packages/catlog-wasm/src/model_presentation.rs $
+    packages/catlog-wasm/src/notation.rs packages/catlog-wasm/src/result.rs $
+    packages/catlog-wasm/src/theories.rs packages/catlog-wasm/src/theory.rs $
+    packages/catlog-wasm/src/wd.rs packages/catlog/Cargo.toml $
+    packages/catlog/examples/tt/main.rs $
+    packages/catlog/examples/tt/notebook/commutative_square.json $
+    packages/catlog/examples/tt/notebook/morphism_before_codomain.json $
+    packages/catlog/examples/tt/notebook/sch_weighted_graph.json $
+    packages/catlog/examples/tt/notebook/sir_petri.json $
+    packages/catlog/examples/tt/text/test_base.dbltt $
+    packages/catlog/examples/tt/text/test_base.dbltt.snapshot $
+    packages/catlog/examples/tt/text/test_discrete_theories.dbltt $
+    packages/catlog/examples/tt/text/test_discrete_theories.dbltt.snapshot $
+    packages/catlog/examples/tt/text/test_equality.dbltt $
+    packages/catlog/examples/tt/text/test_equality.dbltt.snapshot $
+    packages/catlog/examples/tt/text/test_modal_theories.dbltt $
+    packages/catlog/examples/tt/text/test_modal_theories.dbltt.snapshot $
+    packages/catlog/examples/tt/text/test_tabulators.dbltt $
+    packages/catlog/examples/tt/text/test_tabulators.dbltt.snapshot $
+    packages/catlog/examples/tt/text/test_uwd.dbltt $
+    packages/catlog/examples/tt/text/test_uwd.dbltt.snapshot $
+    packages/catlog/src/dbl/category.rs packages/catlog/src/dbl/computad.rs $
+    packages/catlog/src/dbl/discrete/mod.rs $
+    packages/catlog/src/dbl/discrete/model.rs $
+    packages/catlog/src/dbl/discrete/model_diagram.rs $
+    packages/catlog/src/dbl/discrete/model_morphism.rs $
+    packages/catlog/src/dbl/discrete/theory.rs $
+    packages/catlog/src/dbl/discrete_tabulator/mod.rs $
+    packages/catlog/src/dbl/discrete_tabulator/model.rs $
+    packages/catlog/src/dbl/discrete_tabulator/theory.rs $
+    packages/catlog/src/dbl/graph.rs packages/catlog/src/dbl/mod.rs $
+    packages/catlog/src/dbl/modal/mod.rs $
+    packages/catlog/src/dbl/modal/model.rs $
+    packages/catlog/src/dbl/modal/theory.rs $
+    packages/catlog/src/dbl/model.rs $
+    packages/catlog/src/dbl/model_diagram.rs $
+    packages/catlog/src/dbl/model_morphism.rs $
+    packages/catlog/src/dbl/theory.rs packages/catlog/src/dbl/tree.rs $
+    packages/catlog/src/egglog_util.rs packages/catlog/src/lib.rs $
+    packages/catlog/src/one/category.rs packages/catlog/src/one/computad.rs $
+    packages/catlog/src/one/fp_category.rs $
+    packages/catlog/src/one/functor.rs packages/catlog/src/one/graph.rs $
+    packages/catlog/src/one/graph_algorithms.rs $
+    packages/catlog/src/one/mod.rs packages/catlog/src/one/path.rs $
+    packages/catlog/src/one/tree.rs $
+    packages/catlog/src/one/tree_algorithms.rs packages/catlog/src/refs.rs $
+    packages/catlog/src/simulate/mod.rs $
+    packages/catlog/src/simulate/ode/kuramoto.rs $
+    packages/catlog/src/simulate/ode/mod.rs $
+    packages/catlog/src/simulate/ode/polynomial.rs $
+    packages/catlog/src/stdlib/analyses/mod.rs $
+    packages/catlog/src/stdlib/analyses/ode/kuramoto.rs $
+    packages/catlog/src/stdlib/analyses/ode/linear_ode.rs $
+    packages/catlog/src/stdlib/analyses/ode/lotka_volterra.rs $
+    packages/catlog/src/stdlib/analyses/ode/mass_action.rs $
+    packages/catlog/src/stdlib/analyses/ode/mod.rs $
+    packages/catlog/src/stdlib/analyses/ode/polynomial_ode.rs $
+    packages/catlog/src/stdlib/analyses/ode/signed_coefficients.rs $
+    packages/catlog/src/stdlib/analyses/petri.rs $
+    packages/catlog/src/stdlib/analyses/reachability.rs $
+    packages/catlog/src/stdlib/analyses/sql.rs $
+    packages/catlog/src/stdlib/analyses/stochastic/mass_action.rs $
+    packages/catlog/src/stdlib/analyses/stochastic/mod.rs $
+    packages/catlog/src/stdlib/mod.rs packages/catlog/src/stdlib/models.rs $
+    packages/catlog/src/stdlib/theories.rs $
+    packages/catlog/src/stdlib/theory_morphisms.rs $
+    packages/catlog/src/tt/batch.rs packages/catlog/src/tt/context.rs $
+    packages/catlog/src/tt/eval.rs packages/catlog/src/tt/mod.rs $
+    packages/catlog/src/tt/modelgen.rs $
+    packages/catlog/src/tt/notebook_elab.rs $
+    packages/catlog/src/tt/prelude.rs packages/catlog/src/tt/stx.rs $
+    packages/catlog/src/tt/text_elab.rs packages/catlog/src/tt/theory.rs $
+    packages/catlog/src/tt/toplevel.rs packages/catlog/src/tt/util/dtry.rs $
+    packages/catlog/src/tt/util/idx.rs packages/catlog/src/tt/util/mod.rs $
+    packages/catlog/src/tt/util/pretty.rs $
+    packages/catlog/src/tt/util/row.rs packages/catlog/src/tt/val.rs $
+    packages/catlog/src/tt/wd.rs packages/catlog/src/validate.rs $
+    packages/catlog/src/wd/mod.rs packages/catlog/src/wd/undirected.rs $
+    packages/catlog/src/zero/alg.rs packages/catlog/src/zero/column.rs $
+    packages/catlog/src/zero/mod.rs packages/catlog/src/zero/qualified.rs $
+    packages/catlog/src/zero/rig.rs packages/catlog/src/zero/set.rs $
+    packages/document-types/.cargo/config.toml $
+    packages/document-types/Cargo.toml $
+    packages/document-types/src/automerge_json.rs $
+    packages/document-types/src/automerge_util.rs $
+    packages/document-types/src/bin/migrate_examples.rs $
+    packages/document-types/src/common_test.rs $
+    packages/document-types/src/lib.rs $
+    packages/document-types/src/test_utils.rs $
+    packages/document-types/src/v0/analysis.rs $
+    packages/document-types/src/v0/api.rs $
+    packages/document-types/src/v0/cell.rs $
+    packages/document-types/src/v0/diagram_judgment.rs $
+    packages/document-types/src/v0/document.rs $
+    packages/document-types/src/v0/mod.rs $
+    packages/document-types/src/v0/model.rs $
+    packages/document-types/src/v0/model_judgment.rs $
+    packages/document-types/src/v0/notebook.rs $
+    packages/document-types/src/v0/path.rs $
+    packages/document-types/src/v0/theory.rs $
+    packages/document-types/src/v1/document.rs $
+    packages/document-types/src/v1/mod.rs $
+    packages/document-types/src/v1/notebook.rs $
+    packages/document-types/src/v2/cell.rs $
+    packages/document-types/src/v2/document.rs $
+    packages/document-types/src/v2/instance.rs $
+    packages/document-types/src/v2/llm_conversation.rs $
+    packages/document-types/src/v2/mod.rs $
+    packages/document-types/src/v2/notebook.rs $
+    packages/document-types/src/v2/rich_text.rs rust-toolchain.toml $
+    tools/build_system/README.md tools/build_system/__init__.py $
+    tools/build_system/build_system.py tools/build_system/retrieve_from_nix.py
+  target_command = wasm-pack build packages/catlog-wasm --target browser -d $
+      dist/pkg-browser --debug
+  target_name = catlog-wasm-browser
+build catlog-wasm-browser: phony target/ninja/catlog-wasm-browser.stamp
+
+build target/ninja/backend-bindings.stamp | $
+    packages/backend/pkg/src/index.ts $
+    packages/backend/pkg/src/PermissionLevel.ts $
+    packages/backend/pkg/src/user_state.ts: run_target_command Cargo.lock $
+    Cargo.toml build-targets.json build.py $
+    packages/backend/.sqlx/query-13b875477ba4e0eb7cf5a310e8a07cf103c8d4af7cc296ea251742e0fe0c4401.json $
+    packages/backend/.sqlx/query-191ac883b2f873798c86287219d5459d4a70a0349acab02a98708ff9615108c0.json $
+    packages/backend/.sqlx/query-1ddd7b172b0db3b5e7818013b6bb9e2d57dc2e2bc13e1d7faa82e48a77964dcc.json $
+    packages/backend/.sqlx/query-290e00be0039134dd57ad22719a3b29e63a7e931cc897a62b24fcd407772d346.json $
+    packages/backend/.sqlx/query-3645a86b3df08de865372b02d588272bb950744a38d46079ca18b11e405058a3.json $
+    packages/backend/.sqlx/query-3e2b3e63a36ffa59ce60f8df19157edc1dfcee0d876d4b0c22c2db24feee6a3c.json $
+    packages/backend/.sqlx/query-3e715aa995094feff20f8254dfd27323844efa31ece5d40ce8778122687cdefc.json $
+    packages/backend/.sqlx/query-42f25a6c1d1f1eadc8c189ee2f471f0395dd3878e282c6579405453ce83b2dd4.json $
+    packages/backend/.sqlx/query-4f429b999cd8a710ea8a9856fdf3cd51d96cfc2abc6426aeed54300ada0d3f42.json $
+    packages/backend/.sqlx/query-513719212b96e260e9c4ce840f716b1b6cb43563371fb35f9677fcf949827363.json $
+    packages/backend/.sqlx/query-545ded0072d2dd7877e96cd06d60f136e939aff0f903bf249fada59e6472a990.json $
+    packages/backend/.sqlx/query-596d9471dd756f57170ac751d2c6608c38c55ab3a45d12e96b6256032358ddaa.json $
+    packages/backend/.sqlx/query-5af6923a9d1d72a091d82a4aa5e963d621ecae81c26afb2d14088081427c6649.json $
+    packages/backend/.sqlx/query-5ecf8a0f6b4d2cc925028294e9d872fe7ded07422793b6c7c0961721626be0c0.json $
+    packages/backend/.sqlx/query-800b7f4b301655523dbb2fd91181c135cfeea17d33515eecb03208450dc87b43.json $
+    packages/backend/.sqlx/query-84f34c3f761dbab809edf2af4104e533a26a50310c90d340fdd90d64683b6b55.json $
+    packages/backend/.sqlx/query-a7d130b2e440554bafd2029c4e50b32d6795534250832a9187bdd4cd6907c3bc.json $
+    packages/backend/.sqlx/query-a80368dbf3e74206cdbe08744b1d46924d0731475384201d7f2ddaf51e8e3644.json $
+    packages/backend/.sqlx/query-a8934c50209e48af661186c7d1c2ff8d8f23b4d05f1a7f5783baf74165f464f1.json $
+    packages/backend/.sqlx/query-ba81bea8ae13d735cd99df5fd8b42d675493857e6d71af1c18296b122c40434e.json $
+    packages/backend/.sqlx/query-bde1204507aa9fec004395f2fc028985e56cc48490795d881282b5b00f016681.json $
+    packages/backend/.sqlx/query-c21bab14e8f193946ad3052a3855dc0da2e2c4715cb46f7961a60442c30f6eb7.json $
+    packages/backend/.sqlx/query-cca19c531258c9500e4c27e139d15f8bfea54d7fd1b08728debfcacd5de174b4.json $
+    packages/backend/.sqlx/query-cd63d277bd2ae2905790e11cddb4b9bcb5b56e952b854a75dc724e1c253afcf5.json $
+    packages/backend/.sqlx/query-da241b481af5cbdb7f3d5cbcedaf1f6c1ff5a7b6bb954e7005a0068c659f5477.json $
+    packages/backend/.sqlx/query-e75b5c0a7da4bc3c0f52a62179d15289fd31d08d48d7a99d37cb1a6414656e7d.json $
+    packages/backend/.sqlx/query-eafa3511c38b3f1d64fe5c476ce690c5e06e260f08f5a0bdda484e03312df214.json $
+    packages/backend/.sqlx/query-eb39306484e6f608e3e31dc5ea410fef8976df2ca8528a1024e9519ad232d5b5.json $
+    packages/backend/.sqlx/query-eea510d03cc559aa11d46aafe38f57789f5c2e791800f78a751602cc8336c84f.json $
+    packages/backend/.sqlx/query-f8c5959c1d99d5d1304bc99ee76c98d4f259a13fb7e86b4f85aab9c61840bed7.json $
+    packages/backend/.sqlx/query-fd5b460b639cc728b37da47e3096969ccf6a6f6f3a37631284bf64df6aea61d4.json $
+    packages/backend/.sqlx/query-ff346dfb0c4694676299429fefc4213edfbb2cbe55249cb5a6d8449668b6f2cc.json $
+    packages/backend/Cargo.toml packages/backend/src/app.rs $
+    packages/backend/src/auth.rs $
+    packages/backend/src/autosurgeon_datetime.rs $
+    packages/backend/src/document.rs packages/backend/src/inference.rs $
+    packages/backend/src/lib.rs packages/backend/src/main.rs $
+    packages/backend/src/ref_actor.rs packages/backend/src/rpc.rs $
+    packages/backend/src/storage/mod.rs $
+    packages/backend/src/storage/testing.rs packages/backend/src/user.rs $
+    packages/backend/src/user_settings.rs $
+    packages/backend/src/user_state.rs $
+    packages/backend/src/user_state_updates.rs $
+    packages/document-types/Cargo.toml $
+    packages/document-types/src/automerge_json.rs $
+    packages/document-types/src/automerge_util.rs $
+    packages/document-types/src/bin/migrate_examples.rs $
+    packages/document-types/src/common_test.rs $
+    packages/document-types/src/lib.rs $
+    packages/document-types/src/test_utils.rs $
+    packages/document-types/src/v0/analysis.rs $
+    packages/document-types/src/v0/api.rs $
+    packages/document-types/src/v0/cell.rs $
+    packages/document-types/src/v0/diagram_judgment.rs $
+    packages/document-types/src/v0/document.rs $
+    packages/document-types/src/v0/mod.rs $
+    packages/document-types/src/v0/model.rs $
+    packages/document-types/src/v0/model_judgment.rs $
+    packages/document-types/src/v0/notebook.rs $
+    packages/document-types/src/v0/path.rs $
+    packages/document-types/src/v0/theory.rs $
+    packages/document-types/src/v1/document.rs $
+    packages/document-types/src/v1/mod.rs $
+    packages/document-types/src/v1/notebook.rs $
+    packages/document-types/src/v2/cell.rs $
+    packages/document-types/src/v2/document.rs $
+    packages/document-types/src/v2/instance.rs $
+    packages/document-types/src/v2/llm_conversation.rs $
+    packages/document-types/src/v2/mod.rs $
+    packages/document-types/src/v2/notebook.rs $
+    packages/document-types/src/v2/rich_text.rs $
+    packages/migrator/Cargo.toml packages/migrator/src/lib.rs $
+    packages/migrator/src/main.rs $
+    packages/migrator/src/migrations/m20241004010448_document_refs.rs $
+    packages/migrator/src/migrations/m20241025030906_users.rs $
+    packages/migrator/src/migrations/m20250409171833_add_permissions_object_subject_idx.rs $
+    packages/migrator/src/migrations/m20250516154702_automerge_storage.rs $
+    packages/migrator/src/migrations/m20250805230408_fix_automerge_storage.rs $
+    packages/migrator/src/migrations/m20250924133640_add_refs_deleted_at.rs $
+    packages/migrator/src/migrations/m20251006141026_get_ref_stubs.rs $
+    packages/migrator/src/migrations/m20260124120000_add_user_fk_cascade.rs $
+    packages/migrator/src/migrations/m20260320000000_add_user_state_doc_id.rs $
+    packages/migrator/src/migrations/m20260414000000_snapshot_history.rs $
+    packages/migrator/src/migrations/m20260714000000_add_inference_keys.rs $
+    packages/migrator/src/migrations/m20260804000000_add_settings_llm_enabled.rs $
+    packages/migrator/src/migrations/mod.rs $
+    packages/migrator/src/storage/mod.rs $
+    packages/migrator/src/storage/postgres.rs rust-toolchain.toml $
+    tools/build_system/README.md tools/build_system/__init__.py $
+    tools/build_system/build_system.py tools/build_system/retrieve_from_nix.py
+  target_command = cargo run -p backend -- generate-bindings
+  target_name = backend-bindings
+build backend-bindings: phony target/ninja/backend-bindings.stamp
+
+default document-types-wasm catlog-wasm-browser backend-bindings
