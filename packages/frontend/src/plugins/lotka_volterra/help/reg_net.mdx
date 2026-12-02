@@ -1,0 +1,12 @@
+import Inputs from "./inputs.mdx";
+import Summary from "./summary.mdx";
+
+<Summary />
+
+Every species $A$ has a _growth rate_ $g$, corresponding to the equation $\dot{A}\overset{+}{=}gA$.
+A promotion $A\to B$ is interpreted as the equation $\dot{B}\overset{+}{=}kAB$ for some non-negative
+constant $k$ (the _interaction coefficient_); an inhibition
+$A\dashv B$ is interpreted as $\dot{B}\overset{-}{=}kAB$. Multiple incoming arrows are interpreted
+additively, so e.g. $A\to B\vdash C$ is interpreted as $\dot{B}\overset{+}{=}(kA - \ell C)B$.
+
+<Inputs />
