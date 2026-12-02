@@ -18,6 +18,7 @@ function createInMemoryMetaDocument(): {
     replace(data: MetaDocumentData): void;
 } {
     let snapshot: DeepReadonly<MetaDocumentData> = {
+        userId: null,
         profile: { username: null, displayName: null },
         knownUsers: {},
         documents: {},

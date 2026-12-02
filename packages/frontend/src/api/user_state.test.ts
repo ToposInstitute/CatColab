@@ -48,7 +48,7 @@ describe("User state Automerge document", async () => {
     await docHandle.whenReady();
 
     // Track the latest state via change events.
-    let latestState = docHandle.doc();
+    let latestState = normalizeImmutableStrings(docHandle.doc());
     docHandle.on("change", ({ doc }) => {
         latestState = normalizeImmutableStrings(doc);
     });
@@ -92,6 +92,7 @@ describe("User state Automerge document", async () => {
 
     test("should sync document creation", async () => {
         assert(latestState);
+        assert.strictEqual(latestState.userId, user.uid);
         assert(typeof latestState.documents === "object" && latestState.documents !== null);
         const initialCount = documentCount();
 
@@ -106,8 +107,8 @@ describe("User state Automerge document", async () => {
         assert(doc1);
         assert.strictEqual(doc1.name, doc1Name);
         assert(
-            doc1.permissions.some((p) => p.level === "Own"),
-            "Document should have an Own permission",
+            doc1.permissions.some((p) => p.level === "Own" && p.user === latestState.userId),
+            "Document should grant ownership to the user identified by the user state",
         );
 
         const doc2Name = `Test Document 2 - ${v4()}`;

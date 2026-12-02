@@ -126,6 +126,10 @@ pub struct DocInfo {
 #[derive(Debug, Clone, Reconcile, Hydrate, TS)]
 #[cfg_attr(not(test), ts(export, export_to = "user_state.ts"))]
 pub struct UserState {
+    /// The current user's id, `None` if not logged in.
+    #[autosurgeon(rename = "userId")]
+    #[ts(rename = "userId")]
+    pub user_id: Option<String>,
     /// The user's own profile information.
     pub profile: UserInfo,
     /// All users referenced in document permissions, keyed by user ID.
@@ -148,6 +152,7 @@ impl UserState {
     /// Creates a new empty UserState for the given user.
     pub fn new() -> Self {
         Self {
+            user_id: None,
             profile: UserInfo { username: None, display_name: None },
             known_users: HashMap::new(),
             documents: HashMap::new(),
@@ -394,7 +399,12 @@ pub async fn read_user_state_from_db(user_id: String, db: &PgPool) -> Result<Use
         None => UserInfo { username: None, display_name: None },
     };
 
-    let mut user_state = UserState { profile, known_users, documents };
+    let mut user_state = UserState {
+        user_id: Some(user_id),
+        profile,
+        known_users,
+        documents,
+    };
     user_state.recompute_used_by();
     Ok(user_state)
 }
@@ -700,6 +710,7 @@ pub mod arbitrary {
                     (
                         user_id.clone(),
                         UserState {
+                            user_id: Some(user_id.clone()),
                             profile: profile.clone(),
                             known_users,
                             documents,

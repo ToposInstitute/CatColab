@@ -32,6 +32,7 @@ function documentInfo(name: string): DocInfo {
 function fixture() {
     const listeners = new Set<() => void>();
     const data: MetaDocumentData = {
+        userId: null,
         profile: { username: null, displayName: null },
         knownUsers: {},
         documents: {

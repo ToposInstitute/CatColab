@@ -172,6 +172,7 @@ describe("document meta info", () => {
             relationType,
         });
         const data: MetaDocumentData = {
+            userId: null,
             profile: { username: null, displayName: null },
             knownUsers: {},
             documents: {
