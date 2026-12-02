@@ -21,6 +21,7 @@ export interface DocInfo {
 }
 
 export interface MetaDocumentData {
+    userId: string | null;
     profile: UserInfo;
     knownUsers: Record<string, UserInfo | undefined>;
     documents: Record<string, DocInfo | undefined>;
