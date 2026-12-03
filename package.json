@@ -32,5 +32,5 @@
         "tsx": "^4.16.5",
         "typedoc": "^0.26.5"
     },
-    "packageManager": "pnpm@10.32.1"
+    "packageManager": "pnpm@12.9.0"
 }

@@ -1,10 +1,10 @@
 # shell.nix
-{ pkgs ? import <nixpkgs> {} }:
+{ pkgs ? (builtins.getFlake "git+file://${toString ../.}").inputs.nixpkgs.legacyPackages.${builtins.currentSystem} }:
 
 pkgs.mkShell {
   # Swap ‘git’ for whatever you actually need.
   buildInputs = [
-    pkgs.texlive.combined.scheme-full
+    pkgs.texliveFull
     pkgs.fswatch
   ];
 }
