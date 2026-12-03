@@ -8,4 +8,4 @@ import type { Shape } from "./shape";
 export type SupportedDocument<S extends Shape = Shape, H = unknown, V = unknown> =
     | Notebook<S, ModelDocument, H, V>
     | Instance<S, H, V>
-    | LLMConversation<SupportedDocument<S, H, V>, H>;
+    | LLMConversation<SupportedDocument<S, H, V>>;

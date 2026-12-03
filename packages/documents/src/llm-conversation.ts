@@ -3,7 +3,8 @@ import {
     type LLMConversationDocument,
 } from "catcolab-document-methods";
 import type { FeedbackResolution, LLMInteraction, Uuid } from "catcolab-document-types";
-import type { DocumentStore } from "./document-store";
+import type { DocumentRef, DocumentStore } from "./document-store";
+import { registerDocument } from "./document/handle_registry";
 import type { Shape } from "./shape";
 import type { SupportedDocument } from "./supported-document";
 import type { DeepReadonly } from "./util/deep-readonly";
@@ -11,8 +12,8 @@ import { createSubscriptionScope } from "./util/subscription-scope";
 
 export type { LLMConversationDocument } from "catcolab-document-methods";
 
-export interface LLMConversation<A, H> {
-    readonly handle: H;
+export interface LLMConversation<A> {
+    readonly ref: Readonly<DocumentRef>;
     readonly attachment: A;
     data(): DeepReadonly<LLMConversationDocument>;
     readonly title: string;
@@ -40,7 +41,7 @@ export function llmConversationFromStore<
     store: DocumentStore<Handle, Version>,
     handle: Handle,
     attachment: Attachment,
-): LLMConversation<Attachment, Handle> {
+): LLMConversation<Attachment> {
     const scope = createSubscriptionScope();
 
     function data(): DeepReadonly<LLMConversationDocument> {
@@ -61,8 +62,8 @@ export function llmConversationFromStore<
         });
     }
 
-    return {
-        handle,
+    const conversation: LLMConversation<Attachment> = {
+        ref: Object.freeze({ ...store.getDocumentRef(handle) }),
         attachment,
         data,
         get title(): string {
@@ -111,4 +112,6 @@ export function llmConversationFromStore<
             return scope.track(store.subscribe(handle, callback));
         },
     };
+
+    return registerDocument(store, handle, conversation);
 }
