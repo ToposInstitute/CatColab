@@ -8,10 +8,25 @@ export interface ObjectType<O extends ObType = ObType> {
     readonly obType: O;
 }
 
-export interface MorphismType<M extends MorType = MorType> {
+interface MorphismBaseType<M extends MorType> {
     readonly kind: "morphism";
     readonly morType: M;
 }
+
+export interface MorphismWithoutEndpoints<M extends MorType> extends MorphismBaseType<M> {
+    readonly endpoints?: never;
+}
+
+export interface MorphismWithEndpoints<
+    M extends MorType,
+    E extends MorphismEndpoints,
+> extends MorphismBaseType<M> {
+    readonly endpoints: E;
+}
+
+export type MorphismType<M extends MorType = MorType> =
+    | MorphismWithoutEndpoints<M>
+    | MorphismWithEndpoints<M, MorphismEndpoints>;
 
 export const RichText = { kind: "rich-text" } as const;
 
@@ -49,20 +64,19 @@ export function defineObject<const O>(obType: O & ObType): ObjectType<O & ObType
     return { kind: "object", obType };
 }
 
-export function defineMorphism<const M>(morType: M & MorType): MorphismType<M & MorType>;
+export function defineMorphism<const M>(
+    morType: M & MorType,
+): MorphismWithoutEndpoints<M & MorType>;
 export function defineMorphism<const M, const E extends MorphismEndpoints>(
     morType: M & MorType,
     options: { endpoints: E },
-): MorphismType<M & MorType> & { readonly endpoints: E };
-export function defineMorphism<const M, const E extends MorphismEndpoints>(
+): MorphismWithEndpoints<M & MorType, E>;
+export function defineMorphism<const M>(
     morType: M & MorType,
-    options?: { endpoints?: E },
-): MorphismType<M & MorType> | (MorphismType<M & MorType> & { readonly endpoints: E }) {
+    options?: { endpoints: MorphismEndpoints },
+): MorphismType<M & MorType> {
     if (options) {
-        const { endpoints } = options;
-        if (endpoints) {
-            return { kind: "morphism", morType, endpoints };
-        }
+        return { kind: "morphism", morType, endpoints: options.endpoints };
     }
     return { kind: "morphism", morType };
 }

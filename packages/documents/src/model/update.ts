@@ -3,7 +3,6 @@ import type { DocumentStore } from "../document-store";
 import { isRecord } from "../document/parse-structure";
 import {
     findMorphismType,
-    type MorphismEndpoints,
     type MorphismEndpointValue,
     type MorphismType,
     type ObjectType,
@@ -109,8 +108,7 @@ export function updateNotebookCell<Handle, S extends Shape, Version>(
         case "morphism": {
             const morphism = patch as AnyMorphismCellPatch;
             const type = findMorphismType(shape, stored.type.morType) ?? stored.type;
-            const endpoints = (type as MorphismType & { readonly endpoints?: MorphismEndpoints })
-                .endpoints;
+            const endpoints = type.endpoints;
             changes = {
                 ...label,
                 ...(Object.hasOwn(morphism, "from")

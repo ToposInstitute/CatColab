@@ -9,8 +9,7 @@ export type EndpointData<Value> = Value | readonly (Value | null)[];
 export function getMorphismEndpoints(
     type: MorphismType | undefined,
 ): MorphismEndpoints | undefined {
-    return (type as (MorphismType & { readonly endpoints?: MorphismEndpoints }) | undefined)
-        ?.endpoints;
+    return type?.endpoints;
 }
 
 export function morphismEndpointsEqual(left: MorphismEndpoint, right: MorphismEndpoint): boolean {
