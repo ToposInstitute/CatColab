@@ -2,9 +2,15 @@
   description = "configurations for deploying catcolab";
 
   inputs = {
-    nixpkgs.url = "github:nixos/nixpkgs/nixos-25.11";
-    agenix.url = "github:ryantm/agenix";
-    deploy-rs.url = "github:serokell/deploy-rs";
+    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.11";
+    agenix = {
+      url = "github:ryantm/agenix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    deploy-rs = {
+      url = "github:serokell/deploy-rs/v1.0.0";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     fenix = {
       url = "github:nix-community/fenix";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -13,8 +19,6 @@
     crane = {
       url = "github:ipetkov/crane";
     };
-
-    nixos-generators.url = "github:nix-community/nixos-generators";
 
     pnpm2nix-nzbr = {
       url = "github:FliegendeWurst/pnpm2nix-nzbr";
@@ -29,7 +33,6 @@
       deploy-rs,
       fenix,
       crane,
-      nixos-generators,
       ...
     }@inputs:
     let
@@ -38,7 +41,6 @@
 
       devShellSystems = [
         "x86_64-linux"
-        "x86_64-darwin"
         "aarch64-darwin"
       ];
 
@@ -122,12 +124,12 @@
 
           packages = with pkgs; [
             nodejs_24
-            pnpm
+            pnpm_12
             playwright-driver.browsers
           ];
 
           # See https://wiki.nixos.org/wiki/Playwright. The npm `playwright`
-          # version (1.56.1, packages/ui-components/pnpm-lock.yaml) must match
+          # version (1.64.1, packages/ui-components/pnpm-lock.yaml) must match
           # `pkgs.playwright-driver.version`; bump both together.
           PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.browsers}";
           PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
@@ -143,7 +145,7 @@
 
           # macOS-specific configurations for libraries
           darwinDeps =
-            if pkgs.stdenv.isDarwin then
+            if pkgs.stdenv.hostPlatform.isDarwin then
               [
                 pkgs.libiconv
               ]
@@ -166,14 +168,9 @@
               nix
               openssl
               pkg-config
-              pnpm
-              postgresql
+              pnpm_12
+              postgresql_17
               python3
-              python312Packages.ipykernel
-              python312Packages.jupyter-core
-              python312Packages.jupyter-server
-              python312Packages.requests
-              python312Packages.websocket-client
               rustToolchain
               nightlyRustfmt
               sqlx-cli
@@ -190,7 +187,7 @@
           # macOS-specific environment variables for OpenSSL and pkg-config
           shellHook = ''
             ${
-              if pkgs.stdenv.isDarwin then
+              if pkgs.stdenv.hostPlatform.isDarwin then
                 ''
                   export OPENSSL_DIR=${pkgs.openssl.dev}
                   export OPENSSL_LIB_DIR=${pkgs.openssl.out}/lib
@@ -231,12 +228,20 @@
           "./bin/healthcheck-wrapper-script";
     in
     {
+      apps = nixpkgs.lib.genAttrs devShellSystems (system: {
+        deploy-rs = {
+          type = "app";
+          program = "${deploy-rs.packages.${system}.default}/bin/deploy";
+        };
+      });
+
       # Create devShells for all supported systems
       devShells = builtins.listToAttrs (
         map (system: {
           name = system;
           value = {
             default = devShellForSystem system;
+            math-docs = import ./math-docs/shell.nix { pkgs = nixpkgsFor system; };
             ui-components-tests = uiComponentsTestsShellForSystem system;
           };
         }) devShellSystems
@@ -263,8 +268,7 @@
                 inherit pkgs;
               };
               frontendPackage = pkgs.callPackage ./packages/frontend/default.nix {
-                inherit inputs self;
-                rustToolchain = rustToolchainFor system;
+                inherit self;
                 pnpm2nix = inputs.pnpm2nix-nzbr;
               };
             in
@@ -312,26 +316,7 @@
             # cp result/catcolab-vm.qcow2 catcolab-vm.qcow2
             # db-utils vm start
             # deploy -s .#catcolab-vm
-            catcolab-vm = pkgsLinux.stdenv.mkDerivation {
-              name = "catcolab-vm";
-              src = nixos-generators.nixosGenerate {
-                system = "x86_64-linux";
-                format = "qcow";
-
-                modules = [
-                  ./infrastructure/hosts/catcolab-vm
-                ];
-
-                specialArgs = {
-                  inherit inputs self;
-                  rustToolchain = rustToolchainLinux;
-                };
-              };
-              installPhase = ''
-                mkdir -p $out
-                cp $src/nixos.qcow2 $out/catcolab-vm.qcow2
-              '';
-            };
+            catcolab-vm = self.nixosConfigurations.catcolab-vm.config.system.build.image;
           };
         in
         builtins.listToAttrs (

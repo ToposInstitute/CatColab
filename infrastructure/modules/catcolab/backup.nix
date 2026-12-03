@@ -10,7 +10,7 @@ let
   backupdbScript = pkgs.writeShellApplication {
     name = "backupdb-script";
     runtimeInputs = [
-      pkgs.postgresql
+      config.services.postgresql.package
       pkgs.rclone
       pkgs.coreutils
     ];
