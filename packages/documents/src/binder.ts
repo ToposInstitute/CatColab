@@ -27,6 +27,14 @@ import type { Commit, Transaction } from "./transaction";
 import { assertExhaustive } from "./util/assert_exhaustive";
 import type { DeepReadonly } from "./util/deep-readonly";
 
+export type BinderOptions = {
+    /* Optionally map theories to shapes to use for
+     * `Binder.resolveSupportedDocument` */
+    shapeForTheory?: (
+        theory: string | undefined,
+    ) => (Shape & { readonly theory: string }) | undefined;
+};
+
 export interface Binder<Handle, Version> {
     readonly meta: MetaDocument;
 
@@ -37,6 +45,10 @@ export interface Binder<Handle, Version> {
         ref: DocumentRef,
         options: RelatedDocumentsOptions,
     ): DeepReadonly<RelatedDocuments>;
+
+    resolveSupportedDocument(
+        ref: DocumentRef,
+    ): Promise<Result<SupportedDocument<Shape, Handle, Version>>>;
 
     createNotebook<S extends Shape & { readonly theory: string }>(
         shape: S,
@@ -85,20 +97,81 @@ export interface Binder<Handle, Version> {
 export function createBinder(): Binder<Document, Document>;
 export function createBinder<Handle, Version>(
     store: DocumentStore<Handle, Version>,
+    options?: BinderOptions,
 ): Binder<Handle, Version>;
 export function createBinder<Handle, Version>(
     store?: DocumentStore<Handle, Version>,
+    options: BinderOptions = {},
 ): Binder<Document, Document> | Binder<Handle, Version> {
-    return store === undefined ? binderFromStore(createInMemoryStore()) : binderFromStore(store);
+    return store === undefined
+        ? binderFromStore(createInMemoryStore(), options)
+        : binderFromStore(store, options);
 }
 
 function binderFromStore<Handle, Version>(
     store: DocumentStore<Handle, Version>,
+    { shapeForTheory }: BinderOptions,
 ): Binder<Handle, Version> {
     const handleOf = (document: SupportedDocument<Shape, Handle, Version>): Handle =>
         getBoundHandle(store, document);
 
-    return {
+
+    async function resolveSupportedDocument(
+        ref: DocumentRef,
+    ): Promise<Result<SupportedDocument<Shape, Handle, Version>>> {
+        const result = await store.getHandle(ref);
+        if (result.tag === "Err") {
+            return result;
+        }
+
+        const snapshot = store.getDocumentSnapshot(result.content);
+        switch (snapshot.type) {
+            case "model": {
+                const shape = shapeForTheory?.(snapshot.theory);
+                return shape === undefined
+                    ? resolutionIssue(`No supported shape for theory "${snapshot.theory}".`)
+                    : binder.loadNotebookFromRef(shape, ref);
+            }
+            case "instance": {
+                const schemaRef = refForLink(snapshot.instanceOf);
+                const schemaHandle = await store.getHandle(schemaRef);
+                if (schemaHandle.tag === "Err") {
+                    return schemaHandle;
+                }
+                const schema = store.getDocumentSnapshot(schemaHandle.content);
+                if (schema.type !== "model") {
+                    return resolutionIssue(
+                        `Expected a model for the instance schema, got "${schema.type}".`,
+                    );
+                }
+                const shape = shapeForTheory?.(schema.theory);
+                if (shape === undefined) {
+                    return resolutionIssue(`No supported shape for theory "${schema.theory}".`);
+                }
+                const notebook = await binder.loadNotebookFromRef(shape, schemaRef);
+                return notebook.tag === "Err"
+                    ? notebook
+                    : binder.loadInstanceFromRef(notebook.content, ref);
+            }
+            case "llmconversation": {
+                const attachment = await resolveSupportedDocument(
+                    refForLink(snapshot.llmConversationOf),
+                );
+                return attachment.tag === "Err"
+                    ? attachment
+                    : binder.loadLLMConversationFromRef(attachment.content, ref);
+            }
+            case "diagram":
+            case "analysis":
+                return resolutionIssue(
+                    `Cannot resolve a "${snapshot.type}" document to a supported view.`,
+                );
+            default:
+                return assertExhaustive(snapshot["type"]);
+        }
+    }
+
+    const binder: Binder<Handle, Version> = {
         meta: store.meta,
         async getDocumentSnapshotFromRef(ref) {
             const result = await store.getHandle(ref);
@@ -107,6 +180,7 @@ function binderFromStore<Handle, Version>(
                 : { tag: "Ok", content: store.getDocumentSnapshot(result.content) };
         },
         listRelatedDocuments: (ref, options) => listRelatedDocuments(store.meta, ref, options),
+        resolveSupportedDocument,
         async createNotebook<S extends Shape & { readonly theory: string }>(
             shape: S,
             options: { title: string },
@@ -482,4 +556,13 @@ function binderFromStore<Handle, Version>(
             return { tx, draftDocs };
         },
     };
+    return binder;
+}
+
+function refForLink(link: { _id: string; _version: string | null; _server: string }): DocumentRef {
+    return { id: link._id, version: link._version, server: link._server };
+}
+
+function resolutionIssue(message: string): Result<never> {
+    return { tag: "Err", content: [{ message }] };
 }

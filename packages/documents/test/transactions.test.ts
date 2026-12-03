@@ -4,7 +4,7 @@ import { describe, expect, test } from "vitest";
 // Transactions: a set of changes staged on drafts, invisible on the
 // source documents until committed, and revertible as a whole via the returned
 // commit.
-import { createBinder, type Result } from "catcolab-documents";
+import { createBinder, createInMemoryStore, type Result } from "catcolab-documents";
 
 function expectOk<T, E>(result: Result<T, E>): T {
     expect(result.tag).toBe("Ok");
@@ -163,7 +163,9 @@ describe("transactions", () => {
     );
 
     test("drafts resolve by their own refs while their sources stay committed", async () => {
-        const binder = createBinder();
+        const binder = createBinder(createInMemoryStore(), {
+            shapeForTheory: (theory) => (theory === SimpleSchema.theory ? SimpleSchema : undefined),
+        });
         const schema = await binder.createNotebook(SimpleSchema, { title: "Example schema" });
 
         const { tx, draftDocs } = await binder.beginTransaction({ schema });
@@ -172,14 +174,16 @@ describe("transactions", () => {
         // The draft's own ref resolves to the draft, while the source's ref
         // keeps resolving to the committed document.
         draftDocs.schema.update({ title: "Draft schema" });
-        const resolvedDraft = expectOk(await binder.getDocumentSnapshotFromRef(draftRef));
-        expect(resolvedDraft.name).toBe("Draft schema");
-        const resolvedSource = expectOk(await binder.getDocumentSnapshotFromRef(schema.ref));
-        expect(resolvedSource.name).toBe("Example schema");
+        const resolvedDraft = expectOk(await binder.resolveSupportedDocument(draftRef));
+        expect(resolvedDraft.title).toBe("Draft schema");
+        const resolvedSource = expectOk(
+            await binder.resolveSupportedDocument(schema.ref),
+        );
+        expect(resolvedSource.title).toBe("Example schema");
 
         tx.commit();
         // Once committed, the draft's ref no longer resolves.
-        expect((await binder.getDocumentSnapshotFromRef(draftRef)).tag).toBe("Err");
+        expect((await binder.resolveSupportedDocument(draftRef)).tag).toBe("Err");
     });
 
     test(

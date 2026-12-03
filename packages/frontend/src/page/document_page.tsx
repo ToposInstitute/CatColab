@@ -824,12 +824,7 @@ async function getLiveDocument(
             return { liveDoc: liveInstance, docRef };
         }
         case "llmconversation": {
-            const { liveConversation, docRef } = await getLiveLLMConversation(
-                refId,
-                api,
-                models,
-                binder,
-            );
+            const { liveConversation, docRef } = await getLiveLLMConversation(refId, api, binder);
             return { liveDoc: liveConversation, docRef };
         }
         default:

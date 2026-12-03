@@ -15,10 +15,8 @@ import type {
     LiveDoc,
     LiveDocWithRef,
 } from "../api";
-import type { LiveModelDoc, ModelLibrary } from "../model";
-import { notebookShapes, shapeForTheory } from "../model/shapes";
+import { shapeForTheory } from "../model/shapes";
 import { assertExhaustive } from "../util/assert_exhaustive";
-import { resolveSupportedDocument } from "./document_resolution";
 
 /**
  * Live*Doc compatibility and binder loading for LLM conversations, following
@@ -39,14 +37,13 @@ export type LiveLLMConversationDoc = {
     liveDoc: LiveDoc<LLMConversationDocument>;
     conversation: ApiLLMConversation;
     attachment: ApiLLMConversationAttachment;
-    modelLiveDoc: LiveModelDoc["liveDoc"];
 };
 
 /** Whether an LLM conversation can be attached to the given document. */
 export function supportsLLMConversation(document: Document): boolean {
     switch (document.type) {
         case "model":
-            return shapeForTheory(notebookShapes, document.theory) !== undefined;
+            return shapeForTheory(document.theory) !== undefined;
         case "instance":
             return true;
         case "diagram":
@@ -61,7 +58,6 @@ export function supportsLLMConversation(document: Document): boolean {
 export async function getLiveLLMConversation(
     refId: string,
     api: Api,
-    models: ModelLibrary<string>,
     binder: ApiBinder,
 ): Promise<{ liveConversation: LiveLLMConversationDoc; docRef: DocRef }> {
     const { liveDoc, docRef } = await api.getLiveDoc<LLMConversationDocument>(
@@ -77,18 +73,11 @@ export async function getLiveLLMConversation(
         version: null,
         server: api.serverHost,
     };
-    const resolved = await resolveSupportedDocument(binder, attachmentRef);
-    if (resolved === undefined) {
-        const snapshot = await binder.getDocumentSnapshotFromRef(attachmentRef);
-        if (snapshot.tag === "Err") {
-            throw new Error(snapshot.content.map((issue) => issue.message).join("\n"));
-        }
-        throw new Error(
-            `Cannot attach an LLM conversation to a "${snapshot.content.type}" document.`,
-        );
+    const resolved = await binder.resolveSupportedDocument(attachmentRef);
+    if (resolved.tag === "Err") {
+        throw new Error(resolved.content.map((issue) => issue.message).join("\n"));
     }
-    const { document: attachment, modelRefId } = resolved;
-    const liveModel = await models.getLiveModel(modelRefId);
+    const attachment = resolved.content;
     const conversationResult = await binder.loadLLMConversationFromRef(attachment, {
         id: refId,
         version: null,
@@ -105,7 +94,6 @@ export async function getLiveLLMConversation(
             liveDoc,
             conversation,
             attachment,
-            modelLiveDoc: liveModel.liveDoc,
         },
         docRef,
     };
@@ -118,17 +106,15 @@ export async function createLLMConversation(
     attachTo: LiveDocWithRef,
     llmModel: string,
 ): Promise<string> {
-    const resolved = await resolveSupportedDocument(binder, {
+    const resolved = await binder.resolveSupportedDocument({
         id: attachTo.docRef.refId,
         version: null,
         server: api.serverHost,
     });
-    if (resolved === undefined) {
-        throw new Error(
-            `Cannot attach an LLM conversation to a "${attachTo.liveDoc.doc.type}" document.`,
-        );
+    if (resolved.tag === "Err") {
+        throw new Error(resolved.content.map((issue) => issue.message).join("\n"));
     }
-    const conversation = await binder.createLLMConversation(resolved.document, llmModel, {
+    const conversation = await binder.createLLMConversation(resolved.content, llmModel, {
         title: "",
     });
     return conversation.ref.id;

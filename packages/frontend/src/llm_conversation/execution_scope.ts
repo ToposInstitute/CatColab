@@ -9,7 +9,6 @@ import {
     type Transaction,
 } from "catcolab-documents";
 import type { ContextExecScope } from "../inference/context_exec";
-import { resolveSupportedDocument } from "./document_resolution";
 import { type ScopedDocument, uniqueBinding, validateDraft } from "./scoped_document";
 
 type ScopeEntry =
@@ -120,15 +119,17 @@ async function createScopedDocuments<
     const dependents: Array<{ link: LinkType; key: string }> = [];
     let attachmentKey: string | undefined;
     for (const [index, entry] of entries.entries()) {
-        const document =
-            entry.kind === "attachment"
-                ? origin
-                : (await resolveSupportedDocument(binder, entry.ref))?.document;
-        if (document === undefined) {
-            continue;
-        }
         const key = `document${index}`;
-        staged[key] = document;
+        if (entry.kind === "attachment") {
+            staged[key] = origin;
+        } else {
+            const resolved = await binder.resolveSupportedDocument(entry.ref);
+            if (resolved.tag === "Err") {
+                // TODO: Surface these errors somewhere.
+                continue;
+            }
+            staged[key] = resolved.content;
+        }
         switch (entry.kind) {
             case "dependency":
                 dependencies.push({ link: entry.link, key });
