@@ -8,12 +8,12 @@
 let
   cfg = config.catcolab;
 
-  frontendPkg = self.packages.${pkgs.system}.frontend;
-  backendPkg = self.packages.${pkgs.system}.backend;
+  frontendPkg = self.packages.${pkgs.stdenv.hostPlatform.system}.frontend;
+  backendPkg = self.packages.${pkgs.stdenv.hostPlatform.system}.backend;
 
   backendPortStr = builtins.toString cfg.backend.port;
 
-  juliaFhsPkg = self.packages.${pkgs.system}.julia-fhs;
+  juliaFhsPkg = self.packages.${pkgs.stdenv.hostPlatform.system}.julia-fhs;
   juliaProjectPath = "${self}/packages/algjulia-interop";
   juliaDepotPath = "/var/lib/catcolab/julia-depot";
 
@@ -26,18 +26,18 @@ let
     password=$(echo $DATABASE_URL | sed -n 's|.*://[^:]*:\([^@]*\)@.*|\1|p')
 
     # Create the user only if it doesn't already exist.
-    if ! ${pkgs.postgresql}/bin/psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='catcolab'" | grep -q 1; then
-      ${pkgs.postgresql}/bin/psql -c "CREATE USER catcolab WITH ENCRYPTED PASSWORD '$password';"
+    if ! ${config.services.postgresql.package}/bin/psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='catcolab'" | grep -q 1; then
+      ${config.services.postgresql.package}/bin/psql -c "CREATE USER catcolab WITH ENCRYPTED PASSWORD '$password';"
     fi
 
     # Create the database only if it doesn't already exist.
-    if ! ${pkgs.postgresql}/bin/psql -tAc "SELECT 1 FROM pg_database WHERE datname='catcolab'" | grep -q 1; then
-      ${pkgs.postgresql}/bin/psql -c "CREATE DATABASE catcolab;"
+    if ! ${config.services.postgresql.package}/bin/psql -tAc "SELECT 1 FROM pg_database WHERE datname='catcolab'" | grep -q 1; then
+      ${config.services.postgresql.package}/bin/psql -c "CREATE DATABASE catcolab;"
     fi
 
-    ${pkgs.postgresql}/bin/psql -c "alter database catcolab owner to catcolab;"
-    ${pkgs.postgresql}/bin/psql -c "grant all privileges on database catcolab to catcolab;"
-    ${pkgs.postgresql}/bin/psql -d catcolab -c "grant all on schema public to catcolab;"
+    ${config.services.postgresql.package}/bin/psql -c "alter database catcolab owner to catcolab;"
+    ${config.services.postgresql.package}/bin/psql -c "grant all privileges on database catcolab to catcolab;"
+    ${config.services.postgresql.package}/bin/psql -d catcolab -c "grant all on schema public to catcolab;"
   '';
 in
 with lib;

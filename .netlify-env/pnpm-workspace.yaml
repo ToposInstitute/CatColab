@@ -1,2 +1,11 @@
 packages:
   - "."
+allowBuilds:
+  # Optional @esbuild/* packages already provide the platform binaries.
+  esbuild: false
+  # Postinstall only generates shell completions and prints setup tips.
+  netlify-cli: false
+  # Uploading the prebuilt site does not need Sharp's native image processing.
+  sharp: false
+  # Uploading the prebuilt site does not need Unix datagram sockets.
+  unix-dgram: false

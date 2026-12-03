@@ -1,3 +1,19 @@
+sharedWorkspaceLockfile: false
+# Documents uses logics in tests, and logics depends on documents. Their build:deps tasks can run in either order.
+ignoreWorkspaceCycles: true
+allowBuilds:
+  # Postinstall downloads the wasm-pack executable used by the WASM build.
+  "wasm-pack@0.15.0": true
+  # CBOR decoding does not require the optional native accelerator.
+  cbor-extract: false
+  # Optional @esbuild/* packages already provide the platform binary.
+  esbuild: false
+  # We do not need to compile LMDB from source.
+  lmdb: false
+  # MessagePack decoding does not require the optional native accelerator.
+  msgpackr-extract: false
+  # Protobufjs postinstall only warns about version ranges, we don't need it.
+  protobufjs: false
 # 9 days, in minutes
 minimumReleaseAge: 12960
 minimumReleaseAgeExclude:

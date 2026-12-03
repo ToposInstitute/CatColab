@@ -8,7 +8,7 @@ Go to <https://nixos.github.io/amis/> and filter by:
 - Architecture: `x86_64`
 - Region: `us-east-2`
 
-Copy the **Name** from the most recent row (e.g. `nixos/25.11.8107.1073dad219cb-x86_64-linux`).
+Copy the **Name** from the most recent `nixos/26.11.*-x86_64-linux` row.
 
 ## 2. Configure and Launch the Instance
 

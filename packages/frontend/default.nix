@@ -33,7 +33,7 @@ let
   # `link:` need their lockfiles processed: each lockfile is rewritten to
   # reference nix-store tarballs, and the union of all dependency tarballs
   # is fed to `pnpm store add` so the offline install can resolve everything.
-  # Because `.npmrc` sets `shared-workspace-lockfile=false`, each workspace
+  # Because `pnpm-workspace.yaml` disables the shared lockfile, each workspace
   # member has its own pnpm-lock.yaml that must be processed independently.
   lockfilesToProcess = {
     "packages/frontend" = ../frontend/pnpm-lock.yaml;
@@ -73,7 +73,6 @@ let
     src = lib.fileset.toSource {
       root = ../../.;
       fileset = lib.fileset.unions [
-        ../../.npmrc
         ../../pnpm-workspace.yaml
         ../../pnpm-lock.yaml
         (lib.fileset.maybeMissing ../../patches)
@@ -91,7 +90,7 @@ let
 
     nativeBuildInputs = with pkgs; [
       nodejs_24
-      pnpm
+      pnpm_12
     ];
 
     buildInputs = with pkgs; [
@@ -101,6 +100,10 @@ let
     # Drive pnpm install ourselves, using the lockfile-derived nix store
     # tarballs from pnpm2nix-nzbr instead of pnpm.configHook + fetchPnpmDeps.
     # This phase runs from the unpacked source root (monorepo subset).
+    env = {
+      PNPM_CONFIG_TRUST_LOCKFILE = "true";
+    };
+
     configurePhase = ''
       runHook preConfigure
 
@@ -119,7 +122,7 @@ let
       # tarball referenced by the patched lockfiles.
       store=$(pnpm store path)
       mkdir -p "$(dirname "$store")"
-      pnpm store add $(cat ${dependencyTarballsFile})
+      pnpm store add --silent $(cat ${dependencyTarballsFile})
 
       # Install dependencies for every workspace member. Recursive install
       # handles the `link:` deps between members correctly.
@@ -128,7 +131,7 @@ let
         --ignore-scripts \
         --force \
         --frozen-lockfile \
-        --prefer-offline
+        --offline
 
       runHook postConfigure
     '';

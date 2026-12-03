@@ -9,6 +9,7 @@
 {
   imports = [
     (modulesPath + "/profiles/qemu-guest.nix")
+    (modulesPath + "/virtualisation/disk-image.nix")
     ../../modules/catcolab
   ];
 
@@ -27,7 +28,7 @@
       hostname = "";
       serveFrontend = true;
     };
-    environmentFile = /etc/catcolab/catcolab-secrets.env;
+    environmentFile = "/etc/catcolab/catcolab-secrets.env";
     host = {
       enable = true;
       userKeys = [];
@@ -77,20 +78,19 @@
   };
 
   environment.systemPackages = [
-    self.packages.${pkgs.system}.frontend-tests
+    self.packages.${pkgs.stdenv.hostPlatform.system}.frontend-tests
   ];
 
-  # This matches the default root device that is created by nixos-generators
-  fileSystems."/".device = "/dev/disk/by-label/nixos";
+  image = {
+    baseName = "catcolab-vm";
+    efiSupport = false;
+  };
+
+  boot.kernelParams = [ "console=ttyS0" ];
+  boot.loader.timeout = 0;
 
   virtualisation.diskSize = 20 * 1024;
   services.qemuGuest.enable = true;
-  # needed for deploy-rs to works
-  boot.loader.grub = {
-    enable = true;
-    device = "/dev/vda";
-  };
-
   services.getty.autologinUser = "catcolab";
 
   networking.hostName = "catcolab-vm";
