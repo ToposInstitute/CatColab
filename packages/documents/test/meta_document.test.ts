@@ -7,20 +7,22 @@ describe("meta document", () => {
     test("keeps earlier snapshots unchanged when documents are updated", async () => {
         const binder = createBinder();
         const notebook = await binder.createNotebook(SimpleSchema, { title: "Before" });
+        const { id } = notebook.ref;
         const before = binder.meta.data();
         expect(binder.meta.data()).toBe(before);
 
         notebook.update({ title: "After" });
-        expect(binder.meta.data().documents[notebook.ref.id]?.name).toBe("After");
+        expect(binder.meta.data().documents[id]?.name).toBe("After");
         expect(binder.meta.data()).not.toBe(before);
-        expect(before.documents[notebook.ref.id]?.name).toBe("Before");
+        expect(before.documents[id]?.name).toBe("Before");
     });
 
     test("notifies after replacement and supports unsubscribe", async () => {
         const binder = createBinder();
         const notebook = await binder.createNotebook(SimpleSchema, { title: "Before" });
+        const { id } = notebook.ref;
         const first = vi.fn<() => void>(() => {
-            expect(binder.meta.data().documents[notebook.ref.id]?.name).toBe("After");
+            expect(binder.meta.data().documents[id]?.name).toBe("After");
         });
         const second = vi.fn<() => void>();
         const stop = binder.meta.onChange(first);

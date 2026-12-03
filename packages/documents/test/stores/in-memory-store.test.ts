@@ -1,7 +1,6 @@
 import { Entity, SimpleSchema } from "catcolab-logics/simple-schema";
 import { describe, expect, test } from "vitest";
 
-// The in-memory store's link-indexed relation queries.
 import { Diagram } from "catcolab-document-methods";
 import { createBinder, createInMemoryStore, type Result } from "catcolab-documents";
 
@@ -25,62 +24,69 @@ describe("in-memory store", () => {
         const conversation = await binder.createLLMConversation(schema, "test-model", {
             title: "Conversation",
         });
-        const schemaRefId = schema.ref.id;
+        const schemaRef = schema.ref;
+        const otherRef = other.ref;
+        const instanceRef = instance.ref;
+        const conversationRef = conversation.ref;
         const diagram = await store.createHandle(
-            Diagram.newDiagramDocument({ _id: schemaRefId, _version: null, _server: "" }),
+            Diagram.newDiagramDocument({ _id: schemaRef.id, _version: null, _server: "" }),
         );
         schema.add(Entity, { label: "Person" });
 
-        expect(await store.listUsedBy(expectOk(await store.getHandle(schema.ref)))).toEqual({
+        const usedBy = binder.listRelatedDocuments(schemaRef, { direction: "used-by" });
+        expect(usedBy).toEqual({
             "analysis-of": [],
-            "diagram-in": [diagram],
-            "instance-of": [expectOk(await store.getHandle(instance.ref))],
-            "llmconversation-of": [expectOk(await store.getHandle(conversation.ref))],
+            "diagram-in": [expect.objectContaining({ ref: store.getDocumentRef(diagram) })],
+            "instance-of": [expect.objectContaining({ ref: instanceRef, name: "Data" })],
+            "llmconversation-of": [expect.objectContaining({ ref: conversationRef })],
             instantiation: [],
         });
-        expect((await store.listDependsOn(diagram))["diagram-in"]).toEqual([
-            expectOk(await store.getHandle(schema.ref)),
-        ]);
         expect(
-            (await store.listUsedBy(expectOk(await store.getHandle(other.ref))))["instance-of"],
+            binder.listRelatedDocuments(store.getDocumentRef(diagram), { direction: "depends-on" })[
+                "diagram-in"
+            ],
+        ).toEqual([expect.objectContaining({ ref: schemaRef })]);
+        expect(
+            binder.listRelatedDocuments(otherRef, { direction: "used-by" })["instance-of"],
         ).toHaveLength(1);
-
-        expect(await store.listDependsOn(expectOk(await store.getHandle(instance.ref)))).toEqual({
+        expect(binder.listRelatedDocuments(instanceRef, { direction: "depends-on" })).toEqual({
             "analysis-of": [],
             "diagram-in": [],
-            "instance-of": [expectOk(await store.getHandle(schema.ref))],
+            "instance-of": [expect.objectContaining({ ref: schemaRef })],
             "llmconversation-of": [],
             instantiation: [],
         });
         expect(
-            (await store.listDependsOn(expectOk(await store.getHandle(conversation.ref))))[
+            binder.listRelatedDocuments(conversationRef, { direction: "depends-on" })[
                 "llmconversation-of"
             ],
-        ).toEqual([expectOk(await store.getHandle(schema.ref))]);
+        ).toEqual([expect.objectContaining({ ref: schemaRef })]);
 
         // The schema depends on no document, and nothing depends on the
         // instance.
-        expect(await store.listDependsOn(expectOk(await store.getHandle(schema.ref)))).toEqual({
+        const empty = {
             "analysis-of": [],
             "diagram-in": [],
             "instance-of": [],
             "llmconversation-of": [],
             instantiation: [],
-        });
-        expect(await store.listUsedBy(expectOk(await store.getHandle(instance.ref)))).toEqual({
-            "analysis-of": [],
-            "diagram-in": [],
-            "instance-of": [],
-            "llmconversation-of": [],
-            instantiation: [],
-        });
+        };
+        expect(binder.listRelatedDocuments(schemaRef, { direction: "depends-on" })).toEqual(empty);
+        expect(binder.listRelatedDocuments(instanceRef, { direction: "used-by" })).toEqual(empty);
 
         // Drafts are invisible to the query: staging a draft of the instance
         // does not make it (or its clone) appear twice.
         const draft = store.createDraft(expectOk(await store.getHandle(instance.ref)));
+        store.changeDocument(draft, (doc) => {
+            if (doc.type === "instance") {
+                doc.instanceOf._id = otherRef.id;
+            }
+        });
+        expect(binder.listRelatedDocuments(schemaRef, { direction: "used-by" })).toEqual(usedBy);
         expect(
-            (await store.listUsedBy(expectOk(await store.getHandle(schema.ref))))["instance-of"],
-        ).toEqual([expectOk(await store.getHandle(instance.ref))]);
+            binder.listRelatedDocuments(otherRef, { direction: "used-by" })["instance-of"],
+        ).toHaveLength(1);
         store.discardDraft(draft);
+        expect(binder.listRelatedDocuments(schemaRef, { direction: "used-by" })).toEqual(usedBy);
     });
 });
