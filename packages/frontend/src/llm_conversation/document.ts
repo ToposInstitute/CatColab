@@ -4,6 +4,7 @@ import type {
     Binder,
     DeepReadonly,
     LLMConversation as LLMConversationAPI,
+    WritableDoc,
     Shape,
     SupportedDocument,
 } from "catcolab-documents";
@@ -85,6 +86,10 @@ export async function runLLMConversationTurn<
         return { tag: "Failed", error: "Inference is unavailable." };
     }
 
+    if (conversation.access !== "writable") {
+        return { tag: "Failed", error: "Conversation is read-only." };
+    }
+
     const inputValidation = validateUserInput(conversation.interactions(), userInput);
     if (inputValidation.tag === "Err") {
         return { tag: "Failed", error: inputValidation.content };
@@ -129,6 +134,10 @@ export async function retryLastLLMConversationResponse<
         return { tag: "Failed", error: "Inference is unavailable." };
     }
 
+    if (conversation.access !== "writable") {
+        return { tag: "Failed", error: "Conversation is read-only." };
+    }
+
     if (!canRetryLLMConversationResponse(conversation.interactions())) {
         return { tag: "Failed", error: "The latest interaction is not a user message." };
     }
@@ -147,7 +156,7 @@ async function generateLLMConversationResponse<
     Version,
     Attachment extends SupportedDocument<Shape, Handle, Version>,
 >(
-    conversation: LLMConversationAPI<Attachment>,
+    conversation: WritableDoc<LLMConversationAPI<Attachment>>,
     binder: Binder<Handle, Version>,
     inferenceKey: Extract<InferenceKeyResult, { tag: "Ready" }>,
     onEvent?: (event: ChatTurnEvent) => void,

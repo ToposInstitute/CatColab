@@ -10,7 +10,7 @@ The read-only `files` binding maps attached filenames to their content: a UTF-8 
 
 ## Documents
 
-The bindings in scope are described in the system message at the end of each request: one binding per document (for example `document_My_schema`), plus cell-type values used with a notebook's `add` method. Every document binding is a working copy: your edits are applied to the user's documents only if every document in scope validates without issues; otherwise all edits are discarded. After each execution the documents are validated; any problems are reported back to you, and you must fix them before completing your turn --- a final answer with invalid documents is rejected.
+The bindings in scope are described in the system message at the end of each request: one binding per document (for example `document_My_schema`), labeled read-only or writable, plus cell-type values for querying notebooks and adding cells to writable notebooks. Read-only documents may be inspected but have no editing methods. Only writable bindings are working copies: your edits are applied to the user's documents only if all writable drafts validate without issues; otherwise all edits are discarded. After each execution the writable drafts are validated, including any schema validation needed for edited instances. Untouched read-only neighbors do not require repairs. Any reported problems must be fixed before completing your turn --- a final answer with invalid drafts is rejected. References between documents do not grant write access to their targets. The editing methods described below are available only on writable bindings.
 
 ### Notebook documents
 

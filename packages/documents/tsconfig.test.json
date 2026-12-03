@@ -15,6 +15,7 @@
         "test/instances.test.ts",
         "test/merge-order.test.ts",
         "test/snapshot-store.test.ts",
+        "test/stores/in-memory-store.test.ts",
         "test/validation-snapshots.test.ts",
         "test/llm-conversation.test.ts",
         "test/path-equations.test.ts",

@@ -3,6 +3,7 @@ import {
     type LLMConversationDocument,
 } from "catcolab-document-methods";
 import type { FeedbackResolution, LLMInteraction, Uuid } from "catcolab-document-types";
+import { configureDocumentWithAccess } from "./access";
 import type { DocumentRef, DocumentStore } from "./document-store";
 import { registerDocument } from "./document/handle_registry";
 import type { Shape } from "./shape";
@@ -12,13 +13,19 @@ import { createSubscriptionScope } from "./util/subscription-scope";
 
 export type { LLMConversationDocument } from "catcolab-document-methods";
 
-export interface LLMConversation<A> {
+export interface LLMConversationReader<A> {
     readonly ref: Readonly<DocumentRef>;
     readonly attachment: A;
     data(): DeepReadonly<LLMConversationDocument>;
     readonly title: string;
 
     interactions(): DeepReadonly<LLMInteraction[]>;
+    dump(): LLMConversationDocument;
+    onChange(callback: () => void): () => void;
+    dispose(): void;
+}
+
+export interface LLMConversationWriter {
     appendInteraction(interaction: LLMInteraction): void;
     appendInteractions(interactions: readonly LLMInteraction[]): void;
     rejectPendingFeedbackRequests(): void;
@@ -28,10 +35,11 @@ export interface LLMConversation<A> {
     ): boolean;
 
     update(patch: Partial<{ title: string }>): void;
-    dump(): LLMConversationDocument;
-    onChange(callback: () => void): () => void;
-    dispose(): void;
 }
+
+export type LLMConversation<A> =
+    | (LLMConversationReader<A> & { readonly access: "readonly" })
+    | (LLMConversationReader<A> & LLMConversationWriter & { readonly access: "writable" });
 
 export function llmConversationFromStore<
     Handle,
@@ -62,7 +70,7 @@ export function llmConversationFromStore<
         });
     }
 
-    const conversation: LLMConversation<Attachment> = {
+    const reader: LLMConversationReader<Attachment> = {
         ref: Object.freeze({ ...store.getDocumentRef(handle) }),
         attachment,
         data,
@@ -72,6 +80,15 @@ export function llmConversationFromStore<
         interactions(): DeepReadonly<LLMInteraction[]> {
             return data().interactions;
         },
+        dump(): LLMConversationDocument {
+            return structuredClone(store.getDocumentSnapshot(handle)) as LLMConversationDocument;
+        },
+        dispose: scope.dispose,
+        onChange(callback: () => void): () => void {
+            return scope.track(store.subscribe(handle, callback));
+        },
+    };
+    const writer: LLMConversationWriter = {
         appendInteraction(interaction: LLMInteraction): void {
             appendInteractions([interaction]);
         },
@@ -104,14 +121,6 @@ export function llmConversationFromStore<
                 });
             }
         },
-        dump(): LLMConversationDocument {
-            return structuredClone(store.getDocumentSnapshot(handle)) as LLMConversationDocument;
-        },
-        dispose: scope.dispose,
-        onChange(callback: () => void): () => void {
-            return scope.track(store.subscribe(handle, callback));
-        },
     };
-
-    return registerDocument(store, handle, conversation);
+    return registerDocument(store, handle, configureDocumentWithAccess(reader, writer, store.getDocumentAccess(handle)));
 }

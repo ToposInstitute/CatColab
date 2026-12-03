@@ -8,6 +8,7 @@ import {
     type Binder,
     createBinder,
     DeepReadonly,
+    type DocumentAccess,
     type DocumentChange,
     type DocumentRef,
     type DocumentStore,
@@ -55,15 +56,40 @@ the store lives.
  */
 export function createApiDocumentStore(api: Api, meta: MetaDocument): ApiDocumentStore {
     const handles = new Map<string, ApiDocumentHandle>();
+    const accessByHandle = new WeakMap<ApiDocumentHandle, DocumentAccess>();
+    const draftSources = new WeakMap<ApiDocumentHandle, ApiDocumentHandle>();
 
-    const cacheHandle = (ref: DocumentRef, automergeHandle: DocHandle<Document>) => {
+    async function loadAccess(refId: string): Promise<DocumentAccess> {
+        const { permissions } = await api.getDocRef(refId);
+        return [permissions.anyone, permissions.user].some(
+            (level) => level === "Write" || level === "Own",
+        )
+            ? "writable"
+            : "readonly";
+    }
+
+    function getDocumentAccess(handle: ApiDocumentHandle): DocumentAccess {
+        const source = draftSources.get(handle);
+        if (source) {
+            return getDocumentAccess(source);
+        }
+        return accessByHandle.get(handle) ?? "readonly";
+    }
+
+    const cacheHandle = (
+        ref: DocumentRef,
+        automergeHandle: DocHandle<Document>,
+        access: DocumentAccess,
+    ) => {
         const existing = handles.get(ref.id);
         if (existing) {
             existing.ref = ref;
+            accessByHandle.set(existing, access);
             return existing;
         }
         const handle = { automergeHandle, ref };
         handles.set(ref.id, handle);
+        accessByHandle.set(handle, access);
         return handle;
     };
 
@@ -99,13 +125,13 @@ export function createApiDocumentStore(api: Api, meta: MetaDocument): ApiDocumen
         const canonicalRef = { ...ref, server: ref.server || api.serverHost };
 
         const cached = handles.get(ref.id);
-        if (cached) {
-            cached.ref = canonicalRef;
+        if (cached && draftSources.has(cached)) {
             return { tag: "Ok", content: cached };
         }
         try {
-            const automergeHandle = await api.getDocHandle(ref.id);
-            return { tag: "Ok", content: cacheHandle(canonicalRef, automergeHandle) };
+            const access = await loadAccess(ref.id);
+            const automergeHandle = cached?.automergeHandle ?? (await api.getDocHandle(ref.id));
+            return { tag: "Ok", content: cacheHandle(canonicalRef, automergeHandle, access) };
         } catch (error) {
             return {
                 tag: "Err",
@@ -132,12 +158,14 @@ export function createApiDocumentStore(api: Api, meta: MetaDocument): ApiDocumen
 
     return {
         meta,
+        getDocumentAccess,
         async createHandle(initialDoc) {
             const refId = await api.createDoc(initialDoc);
             const automergeHandle = await api.getDocHandle(refId);
             return cacheHandle(
                 { id: refId, version: null, server: api.serverHost },
                 automergeHandle,
+                await loadAccess(refId),
             );
         },
         getDocumentSnapshot: (handle) => makeDocumentSnapshot(handle.automergeHandle),
@@ -154,6 +182,7 @@ export function createApiDocumentStore(api: Api, meta: MetaDocument): ApiDocumen
         createDraft: (handle) => {
             const automergeDraft = createAutomergeDraft(handle.automergeHandle);
             const draft = draftHandle(automergeDraft);
+            draftSources.set(draft, handle);
             handles.set(automergeDraft.documentId, draft);
             return draft;
         },
@@ -164,11 +193,13 @@ export function createApiDocumentStore(api: Api, meta: MetaDocument): ApiDocumen
             const after = getHeads(handle.automergeHandle.doc());
 
             handles.delete(draft.automergeHandle.documentId);
+            draftSources.delete(draft);
             void draft.automergeHandle.whenReady().then(() => draft.automergeHandle.delete());
             return { before, after };
         },
         discardDraft: (draft) => {
             handles.delete(draft.automergeHandle.documentId);
+            draftSources.delete(draft);
             void draft.automergeHandle.whenReady().then(() => draft.automergeHandle.delete());
         },
         revertCommit: (handle, change: DocumentChange<Heads>) => {

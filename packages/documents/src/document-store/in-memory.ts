@@ -144,6 +144,10 @@ export function createInMemoryStore(): DocumentStore<Document, Document> {
 
     return {
         meta: meta.doc,
+        getDocumentAccess(handle) {
+            requireDocumentId(handle);
+            return "writable";
+        },
         async createHandle(initialDoc: Document): Promise<Document> {
             const uuid = v7();
             idToDocument.set(uuid, initialDoc);
