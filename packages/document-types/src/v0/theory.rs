@@ -48,10 +48,14 @@ pub enum MorType {
     /// times, along with the "fallback" in the case where the exponent is zero (which will be
     /// the identity morphism on the given ObType).
     Repeat {
+        // Although we seemingly allow an arbitrary MorType, we only expect to see `MorType::Basic`
+        // arise in practice. Consequently, the elaborator (in both catlog-wasm and catlog) only
+        // deals with the `MorType::Basic` case.
         #[serde(rename = "morType")]
         mor_type: Box<MorType>,
         #[serde(rename = "repeatLength")]
         repeat_length: usize,
+        // The same comment about `mor_type` above also applies here: we expect `MorType::Basic`.
         fallback: Box<ObType>,
     },
 }

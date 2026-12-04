@@ -31,6 +31,8 @@ describe("causal loop diagram with degrees", { timeout: 20_000 }, () => {
 
             const result = await notebook.validate();
             expect(result.issues).toEqual([]);
+
+            // TODO: write some more tests!
         } finally {
             notebook.dispose();
         }
