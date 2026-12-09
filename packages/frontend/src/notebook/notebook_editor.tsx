@@ -23,6 +23,7 @@ import {
     type Completion,
     Completions,
     type CompletionsRef,
+    ErrorAlert,
     type FocusHandle,
     IconButton,
     type KbdKey,
@@ -109,30 +110,50 @@ export function NotebookEditor<T>(props: {
     const cellOrder = () =>
         props.notebook.cellOrder.filter((cellId) => props.notebook.cellContents[cellId]);
 
-    // Set up commands and their keyboard shortcuts.
-    const insertCommands = (): Completion[] =>
-        cellConstructors().map((cc) => {
-            const { name, description, shortcut } = cc;
-            return {
-                name,
-                description,
-                shortcut: shortcut && [cellShortcutModifier, ...shortcut],
-                onComplete: async () => {
-                    const activeCellId = cellFocus.activeChild();
-                    const activeIndex = activeCellId ? cellOrder().indexOf(activeCellId) : -1;
-                    const cellIndex =
-                        activeIndex >= 0
-                            ? Math.min(activeIndex + 1, cellOrder().length)
-                            : cellOrder().length;
-                    const newCell = await cc.construct();
-                    props.changeNotebook((nb) => {
-                        Nb.insertCellAtIndex(nb, newCell, cellIndex);
-                    });
-                    // Defer so the popover fully closes before we focus the new cell.
-                    requestAnimationFrame(() => cellFocus.setActiveChild(newCell.id));
-                },
-            };
-        });
+    const [insertError, setInsertError] = createSignal<string>();
+    let disposed = false;
+    onCleanup(() => {
+        disposed = true;
+    });
+
+    async function insertCell(constructor: CellConstructor<T>, anchorId: Uuid | undefined) {
+        const handle = props.handle;
+        const isCurrentNotebook = () => !disposed && props.handle === handle;
+        setInsertError(undefined);
+        try {
+            const cell = await constructor.construct();
+            if (!isCurrentNotebook()) {
+                return;
+            }
+            let inserted = false;
+            props.changeNotebook((nb) => {
+                if (anchorId === undefined) {
+                    Nb.appendCell(nb, cell);
+                } else {
+                    const index = nb.cellOrder.indexOf(anchorId);
+                    if (index < 0 || !nb.cellContents[anchorId]) {
+                        return;
+                    }
+                    Nb.insertCellAtIndex(nb, cell, index + 1);
+                }
+                inserted = true;
+            });
+            if (!inserted) {
+                setInsertError("The cell you wanted to insert below was removed. Try again.");
+                return;
+            }
+            requestAnimationFrame(() => {
+                if (isCurrentNotebook()) {
+                    cellFocus.setActiveChild(cell.id);
+                }
+            });
+        } catch (err) {
+            if (isCurrentNotebook()) {
+                const detail = err instanceof Error ? err.message : String(err);
+                setInsertError(`Could not insert ${constructor.name}: ${detail}`);
+            }
+        }
+    }
 
     const cellConstructors = (): CellConstructor<T>[] => [
         {
@@ -144,42 +165,14 @@ export function NotebookEditor<T>(props: {
         ...(props.cellConstructors ?? []),
     ];
 
-    /** Completions for creating a new cell below position `i`. */
-    const createBelowCommands = (i: number): Completion[] =>
+    const insertCommands = (getAnchorId?: () => Uuid | undefined): Completion[] =>
         cellConstructors().map((cc) => {
             const { name, description, shortcut } = cc;
             return {
                 name,
                 description,
                 shortcut: shortcut && [cellShortcutModifier, ...shortcut],
-                onComplete: async () => {
-                    const index = i + 1;
-                    const newCell = await cc.construct();
-                    props.changeNotebook((nb) => {
-                        Nb.insertCellAtIndex(nb, newCell, index);
-                    });
-                    // Defer so the popover fully closes before we focus the new cell.
-                    requestAnimationFrame(() => cellFocus.setActiveChild(newCell.id));
-                },
-            };
-        });
-
-    /** Completions for appending a new cell at the end. */
-    const appendCommands = (): Completion[] =>
-        cellConstructors().map((cc) => {
-            const { name, description, shortcut } = cc;
-            return {
-                name,
-                description,
-                shortcut: shortcut && [cellShortcutModifier, ...shortcut],
-                onComplete: async () => {
-                    const newCell = await cc.construct();
-                    props.changeNotebook((nb) => {
-                        Nb.appendCell(nb, newCell);
-                    });
-                    // Defer so the popover fully closes before we focus the new cell.
-                    requestAnimationFrame(() => cellFocus.setActiveChild(newCell.id));
-                },
+                onComplete: () => void insertCell(cc, getAnchorId?.()),
             };
         });
 
@@ -188,7 +181,10 @@ export function NotebookEditor<T>(props: {
             return;
         }
         if (keyEventHasModifier(evt, cellShortcutModifier)) {
-            for (const command of insertCommands()) {
+            const activeCellId = cellFocus.activeChild();
+            const anchorId =
+                activeCellId && cellOrder().includes(activeCellId) ? activeCellId : undefined;
+            for (const command of insertCommands(() => anchorId)) {
                 const key = command.shortcut?.at(-1);
                 if (key && evt.key.toUpperCase() === key) {
                     command.onComplete?.();
@@ -266,10 +262,13 @@ export function NotebookEditor<T>(props: {
 
     return (
         <div class="notebook">
+            <Show when={insertError()}>
+                {(error) => <ErrorAlert title="Cell insertion failed">{error()}</ErrorAlert>}
+            </Show>
             <Show when={cellOrder().length === 0}>
                 <div class="notebook-cell-placeholder">
                     <CellTypePopover
-                        completions={appendCommands()}
+                        completions={insertCommands()}
                         focus={props.focus}
                         open={createPopoverTarget() === "append"}
                         onOpenChange={(open) => setCreatePopoverTarget(open ? "append" : null)}
@@ -355,7 +354,7 @@ export function NotebookEditor<T>(props: {
                                             ? props.cellLabel?.(cell.content)
                                             : undefined
                                     }
-                                    createCompletions={createBelowCommands(i())}
+                                    createCompletions={insertCommands(() => cellId)}
                                     popoverOpen={createPopoverTarget() === cellId}
                                     setPopoverOpen={(open) =>
                                         setCreatePopoverTarget(open ? cellId : null)
@@ -401,7 +400,7 @@ export function NotebookEditor<T>(props: {
             <Show when={cellOrder().length > 0}>
                 <div class="notebook-cell-placeholder">
                     <CellTypePopover
-                        completions={appendCommands()}
+                        completions={insertCommands()}
                         focus={props.focus}
                         tooltip="Create a new cell"
                         open={createPopoverTarget() === "append"}
