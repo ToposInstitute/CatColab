@@ -3,6 +3,7 @@ import { createContext, useContext } from "solid-js";
 import invariant from "tiny-invariant";
 
 export const INITIAL_USER_STATE: UserState = {
+    userId: null,
     profile: { username: null, displayName: null },
     knownUsers: {},
     documents: {},
