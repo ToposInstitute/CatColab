@@ -11,7 +11,6 @@ import type { Document } from "catcolab-document-types";
 import { DocumentTypeIcon, IconButton, InlineInput } from "catcolab-ui-components";
 import { documentTypeLabel, type LiveDocWithRef, useApi, useBinder } from "../api";
 import { DEFAULT_LLM_MODEL } from "../inference/chat";
-import { ModelLibraryContext } from "../model";
 import { PageActionsContext } from "../page/context";
 import { TheoryLibraryContext } from "../theory";
 import { isDocumentVisible } from "../user/user_settings";
@@ -44,8 +43,6 @@ export function LLMConversationPane(props: {
 }) {
     const api = useApi();
     const binder = useBinder();
-    const models = useContext(ModelLibraryContext);
-    invariant(models, "Must provide model library as context to LLM conversation pane");
     const actions = useContext(PageActionsContext);
     invariant(actions, "Page actions should be provided");
     const theories = useContext(TheoryLibraryContext);
@@ -121,7 +118,7 @@ export function LLMConversationPane(props: {
     const [liveConversation] = createResource(
         () => props.selectedRefId,
         async (refId) => {
-            const { liveConversation } = await getLiveLLMConversation(refId, api, models, binder);
+            const { liveConversation } = await getLiveLLMConversation(refId, api, binder);
             return liveConversation;
         },
     );
