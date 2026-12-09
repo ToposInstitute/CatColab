@@ -3,7 +3,9 @@ import {
     type AnyCellType,
     type Binder,
     type DocumentRef,
+    type DocumentSummary,
     type LLMConversation,
+    type RelatedDocumentsOptions,
     type Shape,
     type SupportedDocument,
     type Transaction,
@@ -52,6 +54,7 @@ export async function createLLMConversationExecutionScope<
         bindings: Object.freeze({
             ...Object.fromEntries(documents.map(({ binding, value }) => [binding, value])),
             ...vocabularies,
+            listRelatedDocuments: createListRelatedDocuments(binder, documents),
         }),
         systemPromptSuffix: [
             `The following documents are in scope:\n${descriptions.join("\n")}`,
@@ -70,6 +73,24 @@ export async function createLLMConversationExecutionScope<
         abort() {
             tx.abort();
         },
+    };
+}
+
+function createListRelatedDocuments(
+    binder: Pick<Binder<unknown, unknown>, "listRelatedDocuments">,
+    documents: readonly ScopedDocument[],
+) {
+    return (document: SupportedDocument | DocumentSummary, options: RelatedDocumentsOptions) => {
+        const scopedDocument = documents.find(({ value }) => value === document);
+        if (scopedDocument !== undefined) {
+            return binder.listRelatedDocuments(scopedDocument.originalRef, options);
+        }
+
+        const ref = document.ref;
+        if (ref === undefined) {
+            throw new Error("Pass a document binding or a summary returned by document lookup.");
+        }
+        return binder.listRelatedDocuments(ref, options);
     };
 }
 
@@ -171,6 +192,7 @@ async function createScopedDocuments<
     const scopedDocument = (key: string, description: string): ScopedDocument => ({
         binding: bindingOfKey.get(key)!,
         value: draftDocs[key]!,
+        originalRef: staged[key]!.ref,
         description,
         validate: () => validateDraft(draftDocs[key]!, bindingOfKey.get(key)!),
     });

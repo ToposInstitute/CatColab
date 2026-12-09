@@ -12,6 +12,34 @@ The read-only `files` binding maps attached filenames to their content: a UTF-8 
 
 The bindings in scope are described in the system message at the end of each request: one binding per document (for example `document_My_schema`), plus cell-type values used with a notebook's `add` method. Every document binding is a working copy: your edits are applied to the user's documents only if every document in scope validates without issues; otherwise all edits are discarded. After each execution the documents are validated; any problems are reported back to you, and you must fix them before completing your turn --- a final answer with invalid documents is rejected.
 
+### Related documents
+
+`listRelatedDocuments(document, { direction, linkTypes? })` lists direct links from the document catalog. Changes to links in your working copies aren't reflected during this turn. Pass a document binding or the summary object itself from a lookup, even if that document has no binding.
+
+`direction` is required and is relative to the document you pass:
+
+- `"depends-on"` finds documents it links to, such as the schema an instance uses.
+- `"used-by"` finds documents that link to it, such as instances that use a schema.
+- `"both"` includes either direction.
+
+`linkTypes` is an optional array of link names. Omit it to include all link types. Each name describes a link from its source to its target, even when querying `"used-by"`:
+
+- `"instance-of"`: an instance links to its schema.
+- `"instantiation"`: a model links to a model it instantiates.
+- `"diagram-in"`: a diagram links to its model.
+- `"analysis-of"`: an analysis links to the document it analyzes.
+- `"llmconversation-of"`: a conversation links to its attached document.
+
+The result is grouped by link type, with an empty array for each type with no matches. Each entry is a document summary with `{ name, typeName, createdAt, ref }`. To follow more links, pass the whole summary back to `listRelatedDocuments`; do not construct summaries or refs. Listing documents does not load them or add bindings.
+
+```js
+const related = listRelatedDocuments(document_My_schema, {
+    direction: "used-by",
+    linkTypes: ["instance-of"],
+});
+return related["instance-of"].map(({ name }) => name);
+```
+
 ### Notebook documents
 
 A notebook binding `nb` has:

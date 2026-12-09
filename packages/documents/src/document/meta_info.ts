@@ -6,14 +6,14 @@ import type { DocInfo, MetaDocument, RelationInfo } from "../meta_document";
 import { assertExhaustive } from "../util/assert_exhaustive";
 import type { DeepReadonly } from "../util/deep-readonly";
 
-export type RelatedDocSummary = Pick<DocInfo, "name" | "typeName" | "createdAt"> & {
+export type DocumentSummary = Pick<DocInfo, "name" | "typeName" | "createdAt"> & {
     readonly ref: DocumentRef;
 };
 
 /** Summaries of documents related to a document, indexed by the type of the
  * link relating them. Every link type is present; a type with no matches
  * maps to an empty array. */
-export type RelatedDocuments = Record<LinkType, RelatedDocSummary[]>;
+export type RelatedDocuments = Record<LinkType, DocumentSummary[]>;
 
 export interface RelatedDocumentsOptions {
     direction: "depends-on" | "used-by" | "both";

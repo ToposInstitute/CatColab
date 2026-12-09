@@ -3,7 +3,11 @@ export { parseNotebookData } from "./model/data";
 export { parseInstanceStructure } from "./instance/parse-structure";
 export { parseModelNotebookStructure } from "./model/parse-structure";
 export { createBinder } from "./binder";
-export type { RelatedDocuments, RelatedDocumentsOptions } from "./document/meta_info";
+export type {
+    DocumentSummary,
+    RelatedDocuments,
+    RelatedDocumentsOptions,
+} from "./document/meta_info";
 export type {
     MetaDocument,
     MetaDocumentData,
