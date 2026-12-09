@@ -2,7 +2,13 @@ import { Entity, SimpleSchema } from "catcolab-logics/simple-schema";
 import { describe, expect, test } from "vitest";
 
 import { Diagram } from "catcolab-document-methods";
-import { createBinder, createInMemoryStore, type Result } from "catcolab-documents";
+import {
+    assertWritableDocument,
+    createBinder,
+    createInMemoryStore,
+    getDocumentReader,
+    type Result,
+} from "catcolab-documents";
 
 function expectOk<T, E>(result: Result<T, E>): T {
     expect(result.tag).toBe("Ok");
@@ -13,6 +19,35 @@ function expectOk<T, E>(result: Result<T, E>): T {
 }
 
 describe("in-memory store", () => {
+    test("rejects read-only documents when narrowing to writable access", () => {
+        expect(() => assertWritableDocument({ access: "readonly" })).toThrow(
+            "Document is read-only",
+        );
+        expect(() => assertWritableDocument({ access: "writable" })).not.toThrow();
+    });
+
+    test("retains reader APIs independently of writer composition", async () => {
+        const binder = createBinder();
+        const schema = await binder.createNotebook(SimpleSchema, { title: "Schema" });
+        const instance = expectOk(await binder.createInstance(schema, { title: "Data" }));
+        const conversation = await binder.createLLMConversation(schema, "test", {
+            title: "Conversation",
+        });
+        for (const document of [schema, instance, conversation]) {
+            const reader = getDocumentReader(document);
+            expect(reader).toMatchObject({ access: "readonly" });
+            expect(reader).toHaveProperty("ref", document.ref);
+            expect(reader).not.toHaveProperty("update");
+            expect(getDocumentReader(reader)).toBe(reader);
+            document.update({ title: "Renamed" });
+            expect(reader).toMatchObject({ title: "Renamed" });
+            document.dispose();
+        }
+        expect(getDocumentReader(schema)).not.toHaveProperty("add");
+        expect(getDocumentReader(instance)).not.toHaveProperty("addRow");
+        expect(getDocumentReader(conversation)).not.toHaveProperty("appendInteraction");
+    });
+
     test("lists related documents indexed by link type", async () => {
         const store = createInMemoryStore();
         const binder = createBinder(store);
@@ -24,6 +59,12 @@ describe("in-memory store", () => {
         const conversation = await binder.createLLMConversation(schema, "test-model", {
             title: "Conversation",
         });
+        for (const document of [schema, other, instance, conversation]) {
+            expect(document.access).toBe("writable");
+            const handle = expectOk(await store.getHandle(document.ref));
+            expect(store.getDocumentAccess(handle)).toBe("writable");
+            expect(binder.getDocumentAccess(handle)).toBe("writable");
+        }
         const schemaRef = schema.ref;
         const otherRef = other.ref;
         const instanceRef = instance.ref;
@@ -77,6 +118,7 @@ describe("in-memory store", () => {
         // Drafts are invisible to the query: staging a draft of the instance
         // does not make it (or its clone) appear twice.
         const draft = store.createDraft(expectOk(await store.getHandle(instance.ref)));
+        expect(binder.getDocumentAccess(draft)).toBe("writable");
         store.changeDocument(draft, (doc) => {
             if (doc.type === "instance") {
                 doc.instanceOf._id = otherRef.id;

@@ -2,6 +2,8 @@ export { parseInstanceData } from "./instance/data";
 export { parseNotebookData } from "./model/data";
 export { parseInstanceStructure } from "./instance/parse-structure";
 export { parseModelNotebookStructure } from "./model/parse-structure";
+export { assertWritableDocument, getDocumentReader } from "./access";
+export type { WritableDoc, ReadonlyDoc } from "./access";
 export { createBinder } from "./binder";
 export type { RelatedDocuments, RelatedDocumentsOptions } from "./document/meta_info";
 export type {
@@ -13,7 +15,7 @@ export type {
 } from "./meta_document";
 export { CellKind } from "./model/cell";
 export type { Binder, BinderOptions } from "./binder";
-export type { DocumentChange, DocumentRef, DocumentStore } from "./document-store";
+export type { DocumentAccess, DocumentChange, DocumentRef, DocumentStore } from "./document-store";
 
 export type { DeepReadonly } from "./util/deep-readonly";
 export type { Issue, PathSegment, Result } from "./result";
@@ -32,9 +34,20 @@ export type {
     UnsupportedEndpointIssue,
 } from "./instance/errors";
 export { instanceFromStore } from "./instance/document";
-export type { Instance, InstanceDocument, InstanceValidation } from "./instance/document";
+export type {
+    Instance,
+    InstanceReader,
+    InstanceWriter,
+    InstanceDocument,
+    InstanceValidation,
+} from "./instance/document";
 export { llmConversationFromStore } from "./llm-conversation";
-export type { LLMConversation, LLMConversationDocument } from "./llm-conversation";
+export type {
+    LLMConversation,
+    LLMConversationReader,
+    LLMConversationWriter,
+    LLMConversationDocument,
+} from "./llm-conversation";
 export type {
     FieldValue,
     InstancePath,
@@ -66,7 +79,7 @@ export type {
 export type { EndpointData } from "./model/endpoint";
 export type { ModelDocument } from "./model/document";
 export { modelNotebookFromStore, cellMatchesFilter } from "./model/document";
-export type { AddedCellOf, Notebook } from "./model/document";
+export type { AddedCellOf, Notebook, NotebookReader, NotebookWriter } from "./model/document";
 export type {
     JudgmentOf,
     MorphismJudgment,
