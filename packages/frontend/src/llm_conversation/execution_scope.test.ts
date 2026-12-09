@@ -51,12 +51,15 @@ describe("LLM execution scope", () => {
         }
     });
 
-    test("shapes without vocabularies still produce a document execution scope", async () => {
+    test("adds read-only bindings and their vocabulary to an existing scope", async () => {
         const binder = createBinder();
         const notebook = await binder.createNotebook({ theory: "bare" }, { title: "Bare" });
         const conversation = await binder.createLLMConversation(notebook, "test", {
             title: "Conversation",
         });
+        const Node = defineObject({ tag: "Basic", content: "Object" });
+        const shape = defineShape({ theory: "reference", objects: { Node } });
+        const reference = await binder.createNotebook(shape, { title: "Reference" });
         try {
             const scope = await createLLMConversationExecutionScope(conversation, binder);
             try {
@@ -66,10 +69,28 @@ describe("LLM execution scope", () => {
                     "searchDocuments",
                 ]);
                 expect(scope.systemPromptSuffix).not.toContain("The cell types");
+
+                scope.readonlyDocumentBindings.push({
+                    binding: "document_Reference",
+                    value: reference,
+                    originalRef: reference.ref,
+                    description: '`document_Reference` is the document "Reference".',
+                });
+                expect(scope.systemPromptSuffix).toContain(
+                    "Read-only documents:\n`document_Reference`",
+                );
+                expect(scope.systemPromptSuffix).toContain("`reference_Node` (`object`)");
+                expect(
+                    await contextExec(
+                        "return [document_Reference.title, reference_Node.kind];",
+                        scope.bindings,
+                    ),
+                ).toEqual({ tag: "Ok", value: '["Reference","object"]' });
             } finally {
                 scope.abort();
             }
         } finally {
+            reference.dispose();
             conversation.dispose();
             notebook.dispose();
         }

@@ -71,7 +71,7 @@ export type ChatTurnArgs = {
     client: InferenceClient;
     /** Complete, ephemeral conversation history sent to the model. */
     transcript: readonly ChatTranscriptMessage[];
-    /** Local bindings available to contextExec tool calls. */
+    /** Local bindings, read before each contextExec call. */
     scope: ContextExecScope;
     /** Receives streaming content, reasoning, and tool execution events. */
     onEvent?: (event: ChatTurnEvent) => void;
@@ -89,16 +89,16 @@ export type ChatTurnArgs = {
  * Run one inference attempt against a complete, ephemeral transcript.
  * The provider request budget includes any continuations after tool calls.
  */
-export async function runChatTurn({
-    client,
-    transcript,
-    scope,
-    onEvent,
-    model = DEFAULT_LLM_MODEL,
-    systemPromptSuffix,
-    onSuccessHook,
-    abortSignal,
-}: ChatTurnArgs): Promise<ChatTurnResult> {
+export async function runChatTurn(turn: ChatTurnArgs): Promise<ChatTurnResult> {
+    const {
+        client,
+        transcript,
+        onEvent,
+        model = DEFAULT_LLM_MODEL,
+        systemPromptSuffix,
+        onSuccessHook,
+        abortSignal,
+    } = turn;
     abortSignal?.throwIfAborted();
     const emitEvent = onEvent
         ? (event: ChatTurnEvent) => {
@@ -107,7 +107,6 @@ export async function runChatTurn({
               }
           }
         : undefined;
-    const contextScope: ContextExecScope = { files: EMPTY_FILES, ...scope };
     // The prompt ordering is as follows:
     // [fixed system prompt] u1 a1 ... uN [dynamic system prompt] aN
     // so we're not 100% cache friendly but if you look at the rollouts:
@@ -164,7 +163,7 @@ export async function runChatTurn({
                             emitEvent?.({ tag: "RunTool", code: args.code });
                             const result = await contextExec(
                                 args.code,
-                                contextScope,
+                                { files: EMPTY_FILES, ...turn.scope },
                                 onSuccessHook,
                             );
                             abortSignal?.throwIfAborted();
