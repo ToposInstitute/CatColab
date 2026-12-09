@@ -395,7 +395,7 @@ fn migrate_cells(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use catcolab_document_types::automerge_json::auomerge_doc_from_json;
+    use catcolab_document_types::automerge_json::automerge_doc_from_json;
     use catcolab_document_types::automerge_util::copy_doc_at_heads;
     use serde_json::json;
 
@@ -412,7 +412,7 @@ mod tests {
             ),
         ] {
             let original = json!({"notebook": notebook});
-            let mut doc = auomerge_doc_from_json(&original)?;
+            let mut doc = automerge_doc_from_json(&original)?;
             let heads = doc.get_heads();
             let run = |doc: &mut Automerge, direction, apply| {
                 migrate_cells(doc, &AnalysisType::Diagram, "unary-dec", direction, apply, |_, _| {})

@@ -4,7 +4,7 @@ use crate::app::{AppCtx, AppError, AppState};
 use crate::ref_actor::ensure_ref_actor;
 use crate::user_state_updates::{update_ref_for_users, update_user_state};
 use catcolab_document_types::automerge_json::{
-    auomerge_doc_from_json, hydrate_to_json_with_rich_text,
+    automerge_doc_from_json, hydrate_to_json_with_rich_text,
 };
 use catcolab_document_types::automerge_util::copy_doc_at_heads;
 use chrono::{DateTime, Utc};
@@ -34,7 +34,7 @@ pub async fn new_ref(ctx: AppCtx, content: Value) -> Result<Uuid, AppError> {
     let ref_id = Uuid::now_v7();
 
     // Batch-initialize the document, then apply rich-text spans where needed.
-    let automerge_doc = auomerge_doc_from_json(&content)
+    let automerge_doc = automerge_doc_from_json(&content)
         .map_err(|e| AppError::Invalid(format!("Failed to populate document: {:?}", e)))?;
 
     let doc_handle = ctx.state.repo.create(automerge_doc).await?;

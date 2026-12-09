@@ -260,9 +260,9 @@ async fn create_doc_in_repo(
     repo: &samod::Repo,
     content: &serde_json::Value,
 ) -> Result<(Vec<automerge::ChangeHash>, String), Error> {
-    use catcolab_document_types::automerge_json::auomerge_doc_from_json;
+    use catcolab_document_types::automerge_json::automerge_doc_from_json;
 
-    let doc = auomerge_doc_from_json(content).map_err(|e| -> Error {
+    let doc = automerge_doc_from_json(content).map_err(|e| -> Error {
         Box::<dyn std::error::Error + Send + Sync>::from(format!(
             "Failed to create automerge doc from JSON: {:?}",
             e
