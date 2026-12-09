@@ -10,13 +10,25 @@ The read-only `files` binding maps attached filenames to their content: a UTF-8 
 
 ## Documents
 
-The bindings in scope are described in the system message at the end of each request: one binding per document (for example `document_My_schema`), plus cell-type values used with a notebook's `add` method. Every document binding is a working copy: your edits are applied to the user's documents only if every document in scope validates without issues; otherwise all edits are discarded. After each execution the documents are validated; any problems are reported back to you, and you must fix them before completing your turn --- a final answer with invalid documents is rejected.
+The initial bindings are described in the system message at the end of the transcript: one binding per document (for example `document_My_schema`), plus cell-type values for querying notebooks and adding cells to working copies. Only working copies can be edited. After each execution the working copies are validated and any problems are reported back to you. You must fix them before completing your turn: edits are applied only if all working copies validate without issues.
 
 ### Searching for documents
 
-`searchDocuments(query)` finds non-deleted documents whose titles contain the query, ignoring case. For example, `"order"` matches `Sales Orders`. The query is literal text, not a regular expression. Pass `""` to match any title. Results are ordered by most recently updated.
+`searchDocuments(query)` takes a string and finds non-deleted documents whose titles contain it, ignoring case. For example, `"order"` matches `Sales Orders`. The query is literal text, not a regular expression. Pass `""` to match any title. Results are ordered by most recently updated.
 
 The result is an array of document summaries with `{ name, typeName, createdAt, ref }`. Searching does not load documents or add bindings.
+
+### Related documents
+
+`listRelatedDocuments(document, { direction, linkTypes? })` looks up direct links in the document catalog. For `document`, pass a working-copy binding, a read-only document binding, or a whole document summary returned by `searchDocuments` or `listRelatedDocuments`. Do not pass a title, an ID, or a bare `ref`. Changes to links in working copies are not reflected during the turn.
+
+`direction` is required and must be one of these strings:
+
+- `"depends-on"` finds documents it links to, such as the schema an instance uses.
+- `"used-by"` finds documents that link to it, such as instances that use a schema.
+- `"both"` includes either direction.
+
+`linkTypes` is an optional array of link-type strings: `"analysis-of"`, `"diagram-in"`, `"instance-of"`, `"llmconversation-of"`, and `"instantiation"`. Omit it to search all link types. The result has one key per supported link type, each with an array of document summaries ordered by most recently updated. A type with no matches has an empty array. This lookup does not load documents or add bindings.
 
 ### Notebook documents
 

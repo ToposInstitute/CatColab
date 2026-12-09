@@ -31,7 +31,7 @@ export type DocumentSearchResult = DeepReadonly<
     DocInfo & { ref: DocumentRef; matchedLinkTypes?: LinkType[] }
 >;
 
-const knownLinkTypes: ReadonlySet<string> = new Set(
+export const documentLinkTypes = Object.freeze(
     stringUnionToArray<LinkType>()(
         "analysis-of",
         "diagram-in",
@@ -40,6 +40,8 @@ const knownLinkTypes: ReadonlySet<string> = new Set(
         "instantiation",
     ),
 );
+
+const knownLinkTypes: ReadonlySet<string> = new Set(documentLinkTypes);
 
 function isLinkType(value: string): value is LinkType {
     return knownLinkTypes.has(value);
