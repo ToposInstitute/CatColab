@@ -167,28 +167,38 @@ the set of fields changes. It allow new fields to be added. Renaming or removing
 existing fields is *not* supported.
  */
 async function migrateAnalysis(liveAnalysis: LiveAnalysisDoc, plugins: PluginRegistry) {
-    const doc = liveAnalysis.liveDoc.doc;
-    const cellsAndBuilders = await Promise.all(
-        Nb.getFormalCells(doc.notebook).map(async (cell) => {
-            const builder = await plugins.analysisBuilder(cell.content.id).catch(() => undefined);
-            return [cell, builder] as const;
-        }),
+    const { liveDoc } = liveAnalysis;
+    const cells = Nb.getFormalCells(liveDoc.doc.notebook).map((cell) => ({
+        cellId: cell.id,
+        analysisId: cell.content.id,
+    }));
+    const loaded = await Promise.all(
+        cells.map(async ({ cellId, analysisId }) => ({
+            cellId,
+            analysisId,
+            builder: await plugins.analysisBuilder(analysisId).catch(() => undefined),
+        })),
     );
-    for (const [cell, builder] of cellsAndBuilders) {
-        if (!builder) {
-            continue;
-        }
-        const initialContent = builder.initialContent() as Record<string, unknown>;
-        for (const key in initialContent) {
-            if (!(key in cell.content.content)) {
-                liveAnalysis.liveDoc.changeDoc((doc) => {
-                    Nb.mutateCellContentById(doc.notebook, cell.id, (content) => {
-                        content.content[key] = initialContent[key];
-                    });
-                });
+
+    if (!loaded.some(({ builder }) => builder)) {
+        return;
+    }
+
+    liveDoc.changeDoc((doc) => {
+        for (const { cellId, analysisId, builder } of loaded) {
+            const cell = doc.notebook.cellContents[cellId];
+            if (!builder || cell?.tag !== "formal" || cell.content.id !== analysisId) {
+                continue;
+            }
+
+            const defaults = builder.initialContent() as Record<string, unknown>;
+            for (const [key, value] of Object.entries(defaults)) {
+                if (!(key in cell.content.content)) {
+                    cell.content.content[key] = value;
+                }
             }
         }
-    }
+    });
 }
 
 /** Gets the theory associated with a live analysis. */
