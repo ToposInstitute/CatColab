@@ -63,6 +63,7 @@ describe("LLM execution scope", () => {
                 expect(Object.keys(scope.bindings)).toEqual([
                     "document_Bare",
                     "listRelatedDocuments",
+                    "searchDocuments",
                 ]);
                 expect(scope.systemPromptSuffix).not.toContain("The cell types");
             } finally {
@@ -92,10 +93,15 @@ describe("LLM execution scope", () => {
                 const result = await contextExec(
                     `const [followup] = listRelatedDocuments(document_Neighbor, { direction: "used-by" })["llmconversation-of"];
                     const [parent] = listRelatedDocuments(followup, { direction: "depends-on" })["llmconversation-of"];
-                    return [followup.name, parent.name];`,
+                    const hits = searchDocuments("^Follow.*$");
+                    const [parentFromSearch] = listRelatedDocuments(hits[0], { direction: "depends-on" })["llmconversation-of"];
+                    return [followup.name, parent.name, hits.map(({ name }) => name), parentFromSearch.name];`,
                     scope.bindings,
                 );
-                expect(result).toEqual({ tag: "Ok", value: '["Followup","Neighbor"]' });
+                expect(result).toEqual({
+                    tag: "Ok",
+                    value: '["Followup","Neighbor",["Followup"],"Neighbor"]',
+                });
             } finally {
                 scope.abort();
             }

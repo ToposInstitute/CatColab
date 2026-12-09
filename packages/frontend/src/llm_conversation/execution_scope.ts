@@ -55,6 +55,7 @@ export async function createLLMConversationExecutionScope<
             ...Object.fromEntries(documents.map(({ binding, value }) => [binding, value])),
             ...vocabularies,
             listRelatedDocuments: createListRelatedDocuments(binder, documents),
+            searchDocuments: binder.searchDocuments,
         }),
         systemPromptSuffix: [
             `The following documents are in scope:\n${descriptions.join("\n")}`,
