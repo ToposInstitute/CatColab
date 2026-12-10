@@ -14,6 +14,7 @@ mod m20260320000000_add_user_state_doc_id;
 mod m20260414000000_snapshot_history;
 mod m20260714000000_add_inference_keys;
 mod m20260804000000_add_settings_llm_enabled;
+mod m20261209000000_analysis_plugin_ids;
 
 pub fn migrations() -> Vec<Box<dyn Migration<Postgres>>> {
     vec_box![
@@ -29,5 +30,6 @@ pub fn migrations() -> Vec<Box<dyn Migration<Postgres>>> {
         m20260414000000_snapshot_history::SnapshotHistory,
         m20260714000000_add_inference_keys::AddInferenceKeys,
         m20260804000000_add_settings_llm_enabled::AddSettingsLlmEnabled,
+        m20261209000000_analysis_plugin_ids::AnalysisPluginIds,
     ]
 }

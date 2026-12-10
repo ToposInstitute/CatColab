@@ -191,7 +191,7 @@ jobs:
             cp .env.development .env && cp .env.development ../migrator/.env
             # due to how we are detecting deploy vs dev we need to clear this env variable
             unset INVOCATION_ID
-            cargo run -p migrator apply
+            cargo run -p migrator -- apply --force
 
   backend_tests:
     name: backend tests
@@ -222,7 +222,7 @@ jobs:
           cp .env.development .env && cp .env.development ../migrator/.env
           # due to how we are detecting deploy vs dev we need to clear this env variable
           unset INVOCATION_ID
-          cargo run -p migrator apply
+          cargo run -p migrator -- apply --force
 
       - name: Run backend tests
         run: |
