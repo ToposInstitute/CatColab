@@ -3,11 +3,11 @@
 use automerge::Automerge;
 use serde_json::Value;
 
-use crate::automerge_json::{auomerge_doc_from_json, hydrate_to_json_with_rich_text};
+use crate::automerge_json::{automerge_doc_from_json, hydrate_to_json_with_rich_text};
 
 /// Create an Automerge doc populated from a JSON object.
 pub fn doc_from_json(value: &Value) -> Automerge {
-    auomerge_doc_from_json(value).unwrap()
+    automerge_doc_from_json(value).unwrap()
 }
 
 /// Read the current doc state back as JSON.
