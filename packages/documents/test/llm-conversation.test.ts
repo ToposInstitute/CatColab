@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 
 import { LLMConversation as LLMConversationMethods } from "catcolab-document-methods";
 import type { Document } from "catcolab-document-types";
-import { type Binder, createBinder } from "catcolab-documents";
+import { type Binder, createBinder, createInMemoryStore } from "catcolab-documents";
 
 async function createConversation(binder: Binder<Document, Document>, title: string) {
     const model = await binder.createNotebook(SimpleOlog, { title: "Attached model" });
@@ -27,7 +27,9 @@ describe("LLM conversation documents", () => {
     });
 
     test("createLLMConversation links the conversation to its attachment", async () => {
-        const binder = createBinder();
+        const binder = createBinder(createInMemoryStore(), {
+            shapeForTheory: (theory) => (theory === SimpleOlog.theory ? SimpleOlog : undefined),
+        });
         const model = await binder.createNotebook(SimpleOlog, { title: "Attached model" });
         const conversation = await binder.createLLMConversation(model, "test-model", {
             title: "A conversation",
@@ -46,12 +48,16 @@ describe("LLM conversation documents", () => {
         });
         expect(conversation.interactions()).toHaveLength(0);
 
-        // The link resolves back to the attachment snapshot.
-        const resolved = await binder.getDocumentSnapshotFromRef({
-            id: conversation.data().llmConversationOf._id,
-            version: null,
+        const { _id, _version, _server } = conversation.data().llmConversationOf;
+        const resolved = await binder.resolveSupportedDocument({
+            id: _id,
+            version: _version,
+            server: _server,
         });
-        expect(resolved).toEqual({ tag: "Ok", content: model.dump() });
+        if (resolved.tag === "Err") {
+            throw new Error(resolved.content.map((issue) => issue.message).join("\n"));
+        }
+        expect(resolved.content.dump()).toEqual(model.dump());
     });
 
     test("interactions are appended in order and readable from conversation data", async () => {
