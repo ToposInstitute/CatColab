@@ -14,7 +14,13 @@ import {
 } from "catcolab-documents";
 import type { ContextExecScope } from "../inference/context_exec";
 import { resolveSupportedDocument } from "./document_resolution";
-import { type ScopedDocument, uniqueBinding, validateDraft } from "./scoped_document";
+import {
+    type BaseScopeEntry,
+    type ReadOnlyScopedDocument,
+    type StagedScopedDocument,
+    uniqueBinding,
+    validateDraft,
+} from "./scoped_document";
 
 type ScopeEntry =
     | { kind: "dependency"; link: LinkType; ref: DocumentRef }
@@ -22,8 +28,9 @@ type ScopeEntry =
     | { kind: "dependent"; link: LinkType; ref: DocumentRef };
 
 export type LLMConversationExecutionScope = {
-    bindings: ContextExecScope;
-    systemPromptSuffix: string;
+    readonly bindings: ContextExecScope;
+    readonly readonlyDocumentBindings: ReadOnlyScopedDocument[];
+    readonly systemPromptSuffix: string;
     validate(): Promise<ReadonlyArray<string>>;
     commit(): void;
     abort(): void;
@@ -37,35 +44,42 @@ export async function createLLMConversationExecutionScope<
     conversation: LLMConversation<Attachment>,
     binder: Binder<Handle, Version>,
 ): Promise<LLMConversationExecutionScope> {
-    const { documents, vocabularies, tx } = await createScopedDocuments(conversation, binder);
+    const { stagedDocuments, tx } = await createScopedDocuments(conversation, binder);
+    const readonlyDocumentBindings: ReadOnlyScopedDocument[] = [];
+    const listRelatedDocuments = createListRelatedDocuments(binder, stagedDocuments);
+    const searchDocuments = createSearchDocuments(binder.meta);
+    const documentsInScope = () => [...stagedDocuments, ...readonlyDocumentBindings];
 
-    // Every staged document brings its shape's cell types with it: both as
-    // bindings for the code the LLM runs and as a description of what the
-    // `add` method of the notebook documents accepts.
-    const vocabularyDescription =
-        Object.keys(vocabularies).length === 0
-            ? undefined
-            : `The cell types of the notebook documents, for use with their \`add\` method, are: ${Object.entries(
-                  vocabularies,
-              )
-                  .map(([name, type]) => `\`${name}\` (\`${type.kind}\`)`)
-                  .join(", ")}.`;
-
-    const descriptions = documents.map((document) => document.description);
     return {
-        bindings: Object.freeze({
-            ...Object.fromEntries(documents.map(({ binding, value }) => [binding, value])),
-            ...vocabularies,
-            listRelatedDocuments: createListRelatedDocuments(binder, documents),
-            searchDocuments: createSearchDocuments(binder.meta),
-        }),
-        systemPromptSuffix: [
-            `The following documents are in scope:\n${descriptions.join("\n")}`,
-            ...(vocabularyDescription === undefined ? [] : [vocabularyDescription]),
-        ].join("\n\n"),
+        readonlyDocumentBindings,
+        get bindings() {
+            const documents = documentsInScope();
+            return Object.freeze({
+                ...Object.fromEntries(documents.map(({ binding, value }) => [binding, value])),
+                ...collectVocabularies(documents),
+                listRelatedDocuments,
+                searchDocuments,
+            });
+        },
+        get systemPromptSuffix() {
+            const descriptions = [describeDocuments("Working copies", stagedDocuments)];
+            if (readonlyDocumentBindings.length > 0) {
+                descriptions.push(
+                    describeDocuments("Read-only documents", readonlyDocumentBindings),
+                );
+            }
+            const cellTypes = Object.entries(collectVocabularies(documentsInScope()));
+            if (cellTypes.length > 0) {
+                const names = cellTypes.map(([name, type]) => `\`${name}\` (\`${type.kind}\`)`);
+                descriptions.push(
+                    `The cell types for querying notebooks and for \`add\` on working copies are: ${names.join(", ")}.`,
+                );
+            }
+            return descriptions.join("\n\n");
+        },
         async validate() {
             const problems: string[] = [];
-            for (const document of documents) {
+            for (const document of stagedDocuments) {
                 problems.push(...(await document.validate()));
             }
             return problems;
@@ -93,7 +107,7 @@ function createSearchDocuments(meta: MetaDocument): (query: string) => DocumentS
 
 function createListRelatedDocuments(
     binder: Pick<Binder<unknown, unknown>, "listRelatedDocuments">,
-    documents: readonly ScopedDocument[],
+    documents: readonly StagedScopedDocument[],
 ) {
     return (document: SupportedDocument | DocumentSummary, options: RelatedDocumentsOptions) => {
         const scopedDocument = documents.find(({ value }) => value === document);
@@ -117,8 +131,7 @@ async function createScopedDocuments<
     conversation: LLMConversation<Attachment>,
     binder: Binder<Handle, Version>,
 ): Promise<{
-    documents: ReadonlyArray<ScopedDocument>;
-    vocabularies: Readonly<Record<string, AnyCellType>>;
+    stagedDocuments: ReadonlyArray<StagedScopedDocument>;
     tx: Transaction<Handle, Version>;
 }> {
     const origin = conversation.attachment;
@@ -204,7 +217,7 @@ async function createScopedDocuments<
         ` Its \`${name}\` link points to \`${target}\`.`;
 
     /** The execution-scope representation of a staged draft. */
-    const scopedDocument = (key: string, description: string): ScopedDocument => ({
+    const scopedDocument = (key: string, description: string): StagedScopedDocument => ({
         binding: bindingOfKey.get(key)!,
         value: draftDocs[key]!,
         originalRef: staged[key]!.ref,
@@ -230,31 +243,40 @@ async function createScopedDocuments<
         ),
     );
 
-    // Every staged document contributes its shape's cell types qualified by the
-    // theory name. We do the same kind of normalisation as elsewhere to
-    // generate valid bindings.
-    const vocabularies: Record<string, AnyCellType> = {};
-    const shapes = new Set<NonNullable<Shape["cellTypes"]>>();
-    for (const draft of Object.values(draftDocs)) {
-        if ("shape" in draft && draft.shape.cellTypes !== undefined) {
-            if (shapes.has(draft.shape.cellTypes)) {
-                continue;
-            }
-            shapes.add(draft.shape.cellTypes);
-            const theory =
-                draft.shape.theory
-                    ?.normalize("NFKD")
-                    .replace(/[^A-Za-z0-9_$]+/g, "_")
-                    .replace(/^_+|_+$/g, "") || "unnamed";
-            for (const [name, type] of Object.entries(draft.shape.cellTypes)) {
-                vocabularies[`${theory}_${name}`] = type;
-            }
-        }
-    }
-
     return {
-        documents: [attachedDocument, ...dependencyDocuments, ...dependentDocuments],
-        vocabularies,
+        stagedDocuments: [attachedDocument, ...dependencyDocuments, ...dependentDocuments],
         tx,
     };
+}
+
+function describeDocuments(
+    heading: string,
+    documents: readonly BaseScopeEntry<SupportedDocument>[],
+) {
+    return `${heading}:\n${documents.map(({ description }) => description).join("\n")}`;
+}
+
+function collectVocabularies(documents: readonly BaseScopeEntry<SupportedDocument>[]) {
+    const vocabularies: Record<string, AnyCellType> = {};
+    const seen = new Set<NonNullable<Shape["cellTypes"]>>();
+    for (const { value } of documents) {
+        if (!("shape" in value)) {
+            continue;
+        }
+        const { shape } = value;
+        const { cellTypes } = shape;
+        if (cellTypes === undefined || seen.has(cellTypes)) {
+            continue;
+        }
+        seen.add(cellTypes);
+        const theory =
+            shape.theory
+                ?.normalize("NFKD")
+                .replace(/[^A-Za-z0-9_$]+/g, "_")
+                .replace(/^_+|_+$/g, "") || "unnamed";
+        for (const [name, type] of Object.entries(cellTypes)) {
+            vocabularies[`${theory}_${name}`] = type;
+        }
+    }
+    return vocabularies;
 }

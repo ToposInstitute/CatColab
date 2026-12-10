@@ -1,4 +1,10 @@
-import type { DocumentRef, InstanceValidation, Issue, ModelValidation } from "catcolab-documents";
+import type {
+    DocumentRef,
+    InstanceValidation,
+    Issue,
+    ModelValidation,
+    SupportedDocument,
+} from "catcolab-documents";
 
 type DocumentValidation = ModelValidation | InstanceValidation;
 
@@ -11,11 +17,16 @@ export type DocumentDraft = {
     validate?(): Promise<DocumentValidation>;
 };
 
-export type ScopedDocument = {
+export type BaseScopeEntry<Value> = {
     binding: string;
-    value: unknown;
+    value: Value;
     originalRef: DocumentRef;
     description: string;
+};
+
+// Use the corresponding access types once the document API distinguishes them.
+export type ReadOnlyScopedDocument = BaseScopeEntry<SupportedDocument>;
+export type StagedScopedDocument = BaseScopeEntry<SupportedDocument> & {
     validate(): Promise<ReadonlyArray<string>>;
 };
 

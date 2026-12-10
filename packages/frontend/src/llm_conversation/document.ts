@@ -164,7 +164,9 @@ async function generateLLMConversationResponse<
         const result = await runChatTurn({
             client,
             transcript: context.transcript,
-            scope: { ...executionScope.bindings, files: context.files },
+            get scope() {
+                return { ...executionScope.bindings, files: context.files };
+            },
             onEvent,
             model: conversation.data().llmModel,
             systemPromptSuffix: executionScope.systemPromptSuffix,
