@@ -5,6 +5,8 @@ import {
     type DocumentRef,
     type DocumentSummary,
     type LLMConversation,
+    matchingDocuments,
+    type MetaDocument,
     type RelatedDocumentsOptions,
     type Shape,
     type SupportedDocument,
@@ -55,7 +57,7 @@ export async function createLLMConversationExecutionScope<
             ...Object.fromEntries(documents.map(({ binding, value }) => [binding, value])),
             ...vocabularies,
             listRelatedDocuments: createListRelatedDocuments(binder, documents),
-            searchDocuments: binder.searchDocuments,
+            searchDocuments: createSearchDocuments(binder.meta),
         }),
         systemPromptSuffix: [
             `The following documents are in scope:\n${descriptions.join("\n")}`,
@@ -75,6 +77,18 @@ export async function createLLMConversationExecutionScope<
             tx.abort();
         },
     };
+}
+
+function createSearchDocuments(meta: MetaDocument): (query: string) => DocumentSummary[] {
+    return (query) =>
+        matchingDocuments(meta.data().documents, { query, deleted: false }).map(
+            ([id, { name, typeName, createdAt }]) => ({
+                name,
+                typeName,
+                createdAt,
+                ref: { id, version: null },
+            }),
+        );
 }
 
 function createListRelatedDocuments(

@@ -44,7 +44,7 @@ function DocumentsSearch() {
 
     const documents = createMemo(() =>
         filterDocuments(userState.documents, {
-            query: searchQuery().trim().toLowerCase(),
+            query: searchQuery().trim(),
             deleted: false,
             settings: settings(),
         }),

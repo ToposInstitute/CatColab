@@ -42,7 +42,7 @@ return related["instance-of"].map(({ name }) => name);
 
 ### Searching for documents
 
-`searchDocuments(pattern)` matches titles in the document catalog. Pass a JavaScript regular expression as a string, for example `"^Orders"` for titles that start with `Orders`. Matching is case-sensitive. The result is a flat array of the same document summaries as above; pass a whole summary to `listRelatedDocuments` to follow its links. Searching does not load documents or add bindings.
+`searchDocuments(query)` finds non-deleted documents whose titles contain the query, ignoring case. For example, `"order"` matches `Sales Orders`. The query is literal text, not a regular expression. The result is a flat array of the same document summaries as above; pass a whole summary to `listRelatedDocuments` to follow its links. Searching does not load documents or add bindings.
 
 ### Notebook documents
 

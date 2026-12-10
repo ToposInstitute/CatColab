@@ -93,7 +93,7 @@ describe("LLM execution scope", () => {
                 const result = await contextExec(
                     `const [followup] = listRelatedDocuments(document_Neighbor, { direction: "used-by" })["llmconversation-of"];
                     const [parent] = listRelatedDocuments(followup, { direction: "depends-on" })["llmconversation-of"];
-                    const hits = searchDocuments("^Follow.*$");
+                    const hits = searchDocuments("follow");
                     const [parentFromSearch] = listRelatedDocuments(hits[0], { direction: "depends-on" })["llmconversation-of"];
                     return [followup.name, parent.name, hits.map(({ name }) => name), parentFromSearch.name];`,
                     scope.bindings,

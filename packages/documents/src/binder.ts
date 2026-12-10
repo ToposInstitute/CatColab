@@ -10,7 +10,6 @@ import type { DocumentChange } from "./document-store";
 import { getBoundHandle } from "./document/handle_registry";
 import {
     collectRelatedDocuments,
-    type DocumentSummary,
     type RelatedDocuments,
     type RelatedDocumentsOptions,
 } from "./document/meta_info";
@@ -38,7 +37,6 @@ export interface Binder<Handle, Version> {
         ref: DocumentRef,
         options: RelatedDocumentsOptions,
     ): DeepReadonly<RelatedDocuments>;
-    searchDocuments(pattern: string): DeepReadonly<DocumentSummary[]>;
 
     createNotebook<S extends Shape & { readonly theory: string }>(
         shape: S,
@@ -94,23 +92,6 @@ export function createBinder<Handle, Version>(
     return store === undefined ? binderFromStore(createInMemoryStore()) : binderFromStore(store);
 }
 
-function searchDocuments(meta: MetaDocument, pattern: string): DocumentSummary[] {
-    const regex = new RegExp(pattern);
-    const matches: DocumentSummary[] = [];
-    for (const [id, document] of Object.entries(meta.data().documents)) {
-        if (document?.deletedAt !== null || !regex.test(document.name)) {
-            continue;
-        }
-        matches.push({
-            name: document.name,
-            typeName: document.typeName,
-            createdAt: document.createdAt,
-            ref: { id, version: null },
-        });
-    }
-    return matches;
-}
-
 function binderFromStore<Handle, Version>(
     store: DocumentStore<Handle, Version>,
 ): Binder<Handle, Version> {
@@ -126,7 +107,6 @@ function binderFromStore<Handle, Version>(
                 : { tag: "Ok", content: store.getDocumentSnapshot(result.content) };
         },
         listRelatedDocuments: (ref, options) => collectRelatedDocuments(store.meta, ref, options),
-        searchDocuments: (pattern) => searchDocuments(store.meta, pattern),
         async createNotebook<S extends Shape & { readonly theory: string }>(
             shape: S,
             options: { title: string },
