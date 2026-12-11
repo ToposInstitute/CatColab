@@ -1,40 +1,17 @@
 import { A } from "@solidjs/router";
-import type { DocInfo } from "catcolab-api/src/user_state";
 import { getAuth } from "firebase/auth";
 import { useFirebaseApp } from "solid-firebase";
 import { createMemo, createSignal, For, type JSX, Show, useContext } from "solid-js";
 import { stringify as uuidStringify } from "uuid";
 
-import type { UserSettings } from "catcolab-api";
-import { matchingDocuments } from "catcolab-documents";
+import type { DocInfo, DocumentSearchResult } from "catcolab-documents";
 import { RelativeTime, createVirtualList, DocumentTypeIcon } from "catcolab-ui-components";
 import type { LinkType } from "catlog-wasm";
 import { TheoryLibraryContext } from "../theory";
 import { assertExhaustive } from "../util/assert_exhaustive";
-import { isDocumentVisible } from "./user_settings";
 import { currentUserPermission, formatOwners, useUserState } from "./user_state_context";
 
 import "./documents.css";
-
-/** Filter, search, and sort documents from user state. */
-export function filterDocuments(
-    documents: Partial<Record<string, DocInfo>>,
-    opts: {
-        query: string;
-        deleted: boolean;
-        settings?: UserSettings;
-    },
-): (DocInfo & { refId: string })[] {
-    return matchingDocuments(documents, opts)
-        .filter(([, doc]) => isDocumentVisible(doc, opts.settings))
-        .map(([refId, doc]) => Object.assign({ refId }, doc))
-        .toSorted((a, b) => {
-            if (opts.deleted) {
-                return (b.deletedAt ?? 0) - (a.deletedAt ?? 0);
-            }
-            return b.currentSnapshotUpdatedAt - a.currentSnapshotUpdatedAt;
-        });
-}
 
 /** Fixed row height in pixels — must match --doc-row-height in CSS. */
 const ROW_HEIGHT = 45;
@@ -79,8 +56,8 @@ function parentDocumentDetails(typeName: DocInfo["typeName"]): ParentDocumentDet
 }
 
 interface DocumentListProps {
-    documents: () => (DocInfo & { refId: string })[];
-    renderActions: (doc: DocInfo & { refId: string }) => JSX.Element;
+    documents: () => readonly DocumentSearchResult[];
+    renderActions: (doc: DocumentSearchResult) => JSX.Element;
     gridColumns: JSX.Element;
     actionsPosition?: "start" | "end";
 }
@@ -145,8 +122,8 @@ export function DocumentList(props: DocumentListProps) {
 }
 
 interface DocumentRowProps {
-    doc: DocInfo & { refId: string };
-    renderActions: (doc: DocInfo & { refId: string }) => JSX.Element;
+    doc: DocumentSearchResult;
+    renderActions: (doc: DocumentSearchResult) => JSX.Element;
     actionsPosition: "start" | "end";
 }
 
@@ -187,7 +164,8 @@ function DocumentRow(props: DocumentRowProps) {
         if (!relation) {
             return undefined;
         }
-        const parentId = uuidStringify(relation.refId);
+        // uuidStringify's type doesn't accept a deeply readonly Uint8Array.
+        const parentId = uuidStringify(new Uint8Array(relation.refId));
         const parentDoc = userState.documents[parentId];
         if (!parentDoc) {
             return {
@@ -206,7 +184,7 @@ function DocumentRow(props: DocumentRowProps) {
     });
 
     return (
-        <A href={`/${props.doc.typeName}/${props.doc.refId}`} class="ref-grid-row">
+        <A href={`/${props.doc.typeName}/${props.doc.ref.id}`} class="ref-grid-row">
             {props.actionsPosition === "start" && props.renderActions(props.doc)}
             <div>
                 <DocumentTypeIcon documentType={props.doc.typeName} letters={iconLetters()} />

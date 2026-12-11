@@ -1,27 +1,41 @@
 import type { DocInfo, UserState } from "catcolab-api/src/user_state";
 
+import type { DocumentRef } from "./document-store";
 import type { DeepReadonly } from "./util/deep-readonly";
 
 export type { DocInfo, RelationInfo, UserInfo } from "catcolab-api/src/user_state";
 
 export type MetaDocumentData = UserState;
 
-export function matchingDocuments<T extends DeepReadonly<DocInfo>>(
-    documents: Readonly<Record<string, T | undefined>>,
-    { query, deleted }: { query: string; deleted: boolean },
-): [string, T][] {
-    const substring = query.toLowerCase();
-    const matches: [string, T][] = [];
+export interface DocumentSearchOptions {
+    /** Defaults to `"active"`. */
+    status?: "active" | "deleted";
+}
+
+export type DocumentSearchResult = DeepReadonly<DocInfo & { ref: DocumentRef }>;
+
+/** Filter documents by matching title and status. */
+export function filterDocuments(
+    documents: DeepReadonly<MetaDocumentData["documents"]>,
+    query: string,
+    { status = "active" }: DocumentSearchOptions = {},
+): readonly DocumentSearchResult[] {
+    const substring = query.trim().toLowerCase();
+    const matches: DocumentSearchResult[] = [];
     for (const [id, doc] of Object.entries(documents)) {
         if (
-            doc &&
-            (doc.deletedAt !== null) === deleted &&
+            doc !== undefined &&
+            (doc.deletedAt === null) === (status === "active") &&
             doc.name.toLowerCase().includes(substring)
         ) {
-            matches.push([id, doc]);
+            matches.push({ ...doc, ref: { id, version: null } });
         }
     }
-    return matches;
+    return matches.toSorted(
+        status === "deleted"
+            ? (a, b) => (b.deletedAt ?? 0) - (a.deletedAt ?? 0)
+            : (a, b) => b.currentSnapshotUpdatedAt - a.currentSnapshotUpdatedAt,
+    );
 }
 
 export interface MetaDocument {

@@ -16,7 +16,12 @@ import {
 import { parseInstanceData } from "./instance/data";
 import { instanceFromStore, type Instance } from "./instance/document";
 import { type LLMConversation, llmConversationFromStore } from "./llm-conversation";
-import type { MetaDocument } from "./meta_document";
+import {
+    type DocumentSearchOptions,
+    type DocumentSearchResult,
+    filterDocuments,
+    type MetaDocument,
+} from "./meta_document";
 import { parseNotebookData } from "./model/data";
 import type { ModelDocument } from "./model/document";
 import { modelNotebookFromStore, type Notebook } from "./model/document";
@@ -37,6 +42,10 @@ export interface Binder<Handle, Version> {
         ref: DocumentRef,
         options: RelatedDocumentsOptions,
     ): DeepReadonly<RelatedDocuments>;
+    searchDocuments(
+        query: string,
+        options?: DocumentSearchOptions,
+    ): readonly DocumentSearchResult[];
 
     createNotebook<S extends Shape & { readonly theory: string }>(
         shape: S,
@@ -107,6 +116,8 @@ function binderFromStore<Handle, Version>(
                 : { tag: "Ok", content: store.getDocumentSnapshot(result.content) };
         },
         listRelatedDocuments: (ref, options) => collectRelatedDocuments(store.meta, ref, options),
+        searchDocuments: (query, options) =>
+            filterDocuments(store.meta.data().documents, query, options),
         async createNotebook<S extends Shape & { readonly theory: string }>(
             shape: S,
             options: { title: string },
