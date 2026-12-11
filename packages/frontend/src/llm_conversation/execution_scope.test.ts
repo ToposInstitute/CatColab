@@ -93,14 +93,15 @@ describe("LLM execution scope", () => {
                 const result = await contextExec(
                     `const [followup] = listRelatedDocuments(document_Neighbor, { direction: "used-by" })["llmconversation-of"];
                     const [parent] = listRelatedDocuments(followup, { direction: "depends-on" })["llmconversation-of"];
-                    const hits = searchDocuments("^Follow.*$");
+                    const hits = searchDocuments({ titleContains: "follow" });
                     const [parentFromSearch] = listRelatedDocuments(hits[0], { direction: "depends-on" })["llmconversation-of"];
-                    return [followup.name, parent.name, hits.map(({ name }) => name), parentFromSearch.name];`,
+                    return [followup.name, parent.name, hits.map(({ name }) => name), parentFromSearch.name,
+                        Object.keys(hits[0]).sort(), Object.keys(parentFromSearch).sort()];`,
                     scope.bindings,
                 );
                 expect(result).toEqual({
                     tag: "Ok",
-                    value: '["Followup","Neighbor",["Followup"],"Neighbor"]',
+                    value: '["Followup","Neighbor",["Followup"],"Neighbor",["createdAt","name","ref","typeName"],["createdAt","name","ref","typeName"]]',
                 });
             } finally {
                 scope.abort();

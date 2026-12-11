@@ -2,6 +2,7 @@ import type { LinkType } from "catcolab-document-types";
 import {
     type AnyCellType,
     type Binder,
+    type DocumentSearchQuery,
     type DocumentRef,
     type DocumentSummary,
     type LLMConversation,
@@ -55,7 +56,15 @@ export async function createLLMConversationExecutionScope<
             ...Object.fromEntries(documents.map(({ binding, value }) => [binding, value])),
             ...vocabularies,
             listRelatedDocuments: createListRelatedDocuments(binder, documents),
-            searchDocuments: binder.searchDocuments,
+            searchDocuments: ({ titleContains }: Pick<DocumentSearchQuery, "titleContains">) =>
+                binder.searchDocuments({ titleContains }).map(
+                    ({ ref, name, typeName, createdAt }): DocumentSummary => ({
+                        ref,
+                        name,
+                        typeName,
+                        createdAt,
+                    }),
+                ),
         }),
         systemPromptSuffix: [
             `The following documents are in scope:\n${descriptions.join("\n")}`,

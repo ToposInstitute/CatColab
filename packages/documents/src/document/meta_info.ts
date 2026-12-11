@@ -2,13 +2,38 @@ import { stringify as uuidStringify } from "uuid";
 
 import type { LinkType } from "catcolab-document-types";
 import type { DocumentRef } from "../document-store";
-import type { DocInfo, MetaDocument, RelationInfo } from "../meta_document";
+import type { DocInfo, MetaDocument, MetaDocumentData, RelationInfo } from "../meta_document";
 import { assertExhaustive } from "../util/assert_exhaustive";
 import type { DeepReadonly } from "../util/deep-readonly";
 
 export type DocumentSummary = Pick<DocInfo, "name" | "typeName" | "createdAt"> & {
     readonly ref: DocumentRef;
 };
+
+export interface DocumentSearchQuery {
+    titleContains: string;
+    status?: "active" | "deleted";
+}
+
+export type DocumentSearchResult = DeepReadonly<DocInfo & { ref: DocumentRef }>;
+
+export function searchDocuments(
+    documents: DeepReadonly<MetaDocumentData["documents"]>,
+    { titleContains, status = "active" }: DocumentSearchQuery,
+): readonly DocumentSearchResult[] {
+    const query = titleContains.toLowerCase();
+    const matches: DocumentSearchResult[] = [];
+    for (const [id, document] of Object.entries(documents)) {
+        if (
+            document !== undefined &&
+            (document.deletedAt === null) === (status === "active") &&
+            document.name.toLowerCase().includes(query)
+        ) {
+            matches.push({ ...document, ref: { id, version: null } });
+        }
+    }
+    return matches;
+}
 
 /** Summaries of documents related to a document, indexed by the type of the
  * link relating them. Every link type is present; a type with no matches

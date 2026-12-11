@@ -1,18 +1,17 @@
 import { Title } from "@solidjs/meta";
 import { useNavigate } from "@solidjs/router";
-import type { DocInfo } from "catcolab-api/src/user_state";
+import { createDocumentSearchView } from "catcolab-documents-solid";
 import { getAuth } from "firebase/auth";
 import RotateCcw from "lucide-solid/icons/rotate-ccw";
 import { useFirebaseApp } from "solid-firebase";
 import { createMemo, createSignal } from "solid-js";
 
 import { Dialog, IconButton } from "catcolab-ui-components";
-import { useApi } from "../api";
+import { useApi, useBinder } from "../api";
 import { BrandedToolbar } from "../page";
-import { DocumentList, filterDocuments } from "./document_list";
+import { DocumentList, type DocumentListEntry, filterDocuments } from "./document_list";
 import { LoginGate } from "./login";
 import { useUserSettings } from "./user_settings";
-import { useUserState } from "./user_state_context";
 
 import "./documents.css";
 import styles from "./menu_pages.module.css";
@@ -36,16 +35,15 @@ export default function TrashBin() {
 }
 
 function TrashBinSearch() {
-    const userState = useUserState();
     const { settings } = useUserSettings();
     const [searchQuery, setSearchQuery] = createSignal("");
 
+    const matches = createDocumentSearchView(useBinder(), () => ({
+        titleContains: searchQuery().trim(),
+        status: "deleted",
+    }));
     const documents = createMemo(() =>
-        filterDocuments(userState.documents, {
-            query: searchQuery().trim().toLowerCase(),
-            deleted: true,
-            settings: settings(),
-        }),
+        filterDocuments(matches(), { deleted: true, settings: settings() }),
     );
 
     const gridColumns = (
@@ -80,7 +78,7 @@ function TrashBinSearch() {
     );
 }
 
-function RestoreButton(props: { doc: DocInfo & { refId: string } }) {
+function RestoreButton(props: { doc: DocumentListEntry }) {
     const firebaseApp = useFirebaseApp();
     const auth = getAuth(firebaseApp);
     const navigate = useNavigate();
@@ -102,7 +100,7 @@ function RestoreButton(props: { doc: DocInfo & { refId: string } }) {
         }
 
         try {
-            const result = await api.rpc.restore_ref.mutate(props.doc.refId);
+            const result = await api.rpc.restore_ref.mutate(props.doc.ref.id);
             if (result.tag === "Ok") {
                 navigate("/documents");
             } else {

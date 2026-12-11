@@ -37,7 +37,7 @@ export function permissionUserName(
 
 /** Format a list of owners for display. */
 export function formatOwners(
-    permissions: Array<PermissionInfo>,
+    permissions: readonly Readonly<PermissionInfo>[],
     currentUserId: string | undefined,
     known_users: { [key in string]?: UserInfo },
 ): string {
@@ -50,7 +50,7 @@ export function formatOwners(
 
 /** Get the current user's permission level from the permissions list. */
 export function currentUserPermission(
-    permissions: Array<PermissionInfo>,
+    permissions: readonly Readonly<PermissionInfo>[],
     currentUserId: string | undefined,
 ): string {
     const userPerm = permissions.find((p) => p.user !== null && p.user === currentUserId);

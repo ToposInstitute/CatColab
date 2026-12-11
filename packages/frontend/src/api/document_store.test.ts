@@ -191,6 +191,9 @@ describe("API store meta", () => {
         await load(handle);
         expect(observed).toEqual([null, "alice"]);
         expect(data.documents.example).toEqual(handle.doc().documents.example);
+        expect(binder.searchDocuments({ titleContains: "AMPLE" })).toEqual([
+            { ...handle.doc().documents.example, ref: { id: "example", version: null } },
+        ]);
         const before = binder.meta.data();
         handle.change((doc) => {
             doc.knownUsers.bob = { username: "bob", displayName: null };

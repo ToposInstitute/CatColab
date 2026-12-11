@@ -1,11 +1,11 @@
 import { A } from "@solidjs/router";
-import type { DocInfo } from "catcolab-api/src/user_state";
 import { getAuth } from "firebase/auth";
 import { useFirebaseApp } from "solid-firebase";
 import { createMemo, createSignal, For, type JSX, Show, useContext } from "solid-js";
 import { stringify as uuidStringify } from "uuid";
 
 import type { UserSettings } from "catcolab-api";
+import type { DocInfo, DocumentSearchResult } from "catcolab-documents";
 import { RelativeTime, createVirtualList, DocumentTypeIcon } from "catcolab-ui-components";
 import type { LinkType } from "catlog-wasm";
 import { TheoryLibraryContext } from "../theory";
@@ -15,25 +15,14 @@ import { currentUserPermission, formatOwners, useUserState } from "./user_state_
 
 import "./documents.css";
 
-/** Filter, search, and sort documents from user state. */
+export type DocumentListEntry = DocumentSearchResult;
+
 export function filterDocuments(
-    documents: Partial<Record<string, DocInfo>>,
-    opts: {
-        query: string;
-        deleted: boolean;
-        settings?: UserSettings;
-    },
-): (DocInfo & { refId: string })[] {
-    return (Object.entries(documents) as [string, DocInfo][])
-        .filter(([, doc]) => isDocumentVisible(doc, opts.settings))
-        .filter(([, doc]) => (opts.deleted ? doc.deletedAt !== null : doc.deletedAt === null))
-        .map(([refId, doc]) => Object.assign({ refId }, doc))
-        .filter((doc) => {
-            if (opts.query === "") {
-                return true;
-            }
-            return doc.name.toLowerCase().includes(opts.query);
-        })
+    documents: readonly DocumentListEntry[],
+    opts: { deleted: boolean; settings?: UserSettings },
+): DocumentListEntry[] {
+    return documents
+        .filter((doc) => isDocumentVisible(doc, opts.settings))
         .toSorted((a, b) => {
             if (opts.deleted) {
                 return (b.deletedAt ?? 0) - (a.deletedAt ?? 0);
@@ -85,8 +74,8 @@ function parentDocumentDetails(typeName: DocInfo["typeName"]): ParentDocumentDet
 }
 
 interface DocumentListProps {
-    documents: () => (DocInfo & { refId: string })[];
-    renderActions: (doc: DocInfo & { refId: string }) => JSX.Element;
+    documents: () => readonly DocumentListEntry[];
+    renderActions: (doc: DocumentListEntry) => JSX.Element;
     gridColumns: JSX.Element;
     actionsPosition?: "start" | "end";
 }
@@ -151,8 +140,8 @@ export function DocumentList(props: DocumentListProps) {
 }
 
 interface DocumentRowProps {
-    doc: DocInfo & { refId: string };
-    renderActions: (doc: DocInfo & { refId: string }) => JSX.Element;
+    doc: DocumentListEntry;
+    renderActions: (doc: DocumentListEntry) => JSX.Element;
     actionsPosition: "start" | "end";
 }
 
@@ -193,7 +182,8 @@ function DocumentRow(props: DocumentRowProps) {
         if (!relation) {
             return undefined;
         }
-        const parentId = uuidStringify(relation.refId);
+        // uuidStringify's type doesn't accept a deeply readonly Uint8Array.
+        const parentId = uuidStringify(new Uint8Array(relation.refId));
         const parentDoc = userState.documents[parentId];
         if (!parentDoc) {
             return {
@@ -212,7 +202,7 @@ function DocumentRow(props: DocumentRowProps) {
     });
 
     return (
-        <A href={`/${props.doc.typeName}/${props.doc.refId}`} class="ref-grid-row">
+        <A href={`/${props.doc.typeName}/${props.doc.ref.id}`} class="ref-grid-row">
             {props.actionsPosition === "start" && props.renderActions(props.doc)}
             <div>
                 <DocumentTypeIcon documentType={props.doc.typeName} letters={iconLetters()} />
