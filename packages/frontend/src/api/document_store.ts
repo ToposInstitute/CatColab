@@ -1,6 +1,5 @@
 import { applyPatches, diff, getHeads, type Heads, load, save, toJS } from "@automerge/automerge";
 import { DocHandle, generateAutomergeUrl, parseAutomergeUrl } from "@automerge/automerge-repo";
-import type { UserState } from "catcolab-api/src/user_state";
 import type { Auth } from "firebase/auth";
 
 import type { Document } from "catcolab-document-types";
@@ -29,8 +28,7 @@ export type ApiDocumentVersion = Heads;
 export type ApiDocumentStore = DocumentStore<ApiDocumentHandle, Heads>;
 
 /** A binder over the API document store. */
-export type ApiBinder = Omit<Binder<ApiDocumentHandle, Heads>, "meta"> & {
-    readonly meta: MetaDocument<UserState>;
+export type ApiBinder = Binder<ApiDocumentHandle, Heads> & {
     dispose(): void;
 };
 
@@ -44,7 +42,7 @@ metadata and auth subscriptions.
 export function createApiBinder(api: Api, auth: Auth): ApiBinder {
     const apiMeta = createApiMetaDocument(api, auth);
     const binder = createBinder(createApiDocumentStore(api, apiMeta.doc));
-    return { ...binder, meta: apiMeta.doc, dispose: apiMeta.dispose };
+    return { ...binder, dispose: apiMeta.dispose };
 }
 
 /** Adapt frontend Automerge documents to the storage boundary used by catcolab-documents.
