@@ -41,6 +41,11 @@ function documentInfo(name: string): DocInfo {
         typeName: "model",
         createdAt: 123,
         deletedAt: null,
+        theory: null,
+        permissions: [],
+        currentSnapshotUpdatedAt: 0,
+        currentSnapshot: 0,
+        snapshots: {},
         dependsOn: [],
         usedBy: [],
     };

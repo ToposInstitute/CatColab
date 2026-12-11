@@ -66,7 +66,7 @@ export function createInMemoryStore(): DocumentStore<Document, Document> {
         return id;
     }
 
-    function syncMetadata(): void {
+    function syncMetadata(changed: Document): void {
         const data = structuredClone(meta.doc.data()) as MetaDocumentData;
         for (const [id, document] of idToDocument) {
             if (drafts.has(document)) {
@@ -77,7 +77,13 @@ export function createInMemoryStore(): DocumentStore<Document, Document> {
             data.documents[id] = {
                 createdAt: now,
                 deletedAt: null,
+                permissions: [],
+                currentSnapshot: 0,
+                snapshots: {},
                 ...previous,
+                currentSnapshotUpdatedAt:
+                    document === changed ? now : (previous?.currentSnapshotUpdatedAt ?? now),
+                theory: document.type === "model" ? document.theory : null,
                 name: document.name,
                 typeName: document.type,
                 dependsOn: documentLinks(document)
@@ -99,7 +105,7 @@ export function createInMemoryStore(): DocumentStore<Document, Document> {
         const snapshot = createDocumentSnapshot(handle);
         snapshots.set(handle, snapshot);
         if (!drafts.has(handle)) {
-            syncMetadata();
+            syncMetadata(handle);
         }
         pending.push({ handle, callbacks: Array.from(documentToCallbacks.get(handle) ?? []) });
         if (notifying) {
@@ -150,7 +156,7 @@ export function createInMemoryStore(): DocumentStore<Document, Document> {
             documentToCallbacks.set(initialDoc, new Set());
             snapshots.set(initialDoc, createDocumentSnapshot(initialDoc));
             documentToId.set(initialDoc, uuid);
-            syncMetadata();
+            syncMetadata(initialDoc);
             return initialDoc;
         },
 

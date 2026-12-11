@@ -9,7 +9,7 @@ import { unwrap } from "./rpc";
 import type { Api } from "./types";
 
 export type ApiMetaDocument = {
-    doc: MetaDocument<UserState>;
+    doc: MetaDocument;
     dispose(): void;
 };
 
@@ -21,7 +21,7 @@ export function createApiMetaDocument(api: Api, auth: Auth): ApiMetaDocument {
     let disposed = false;
     const listeners = new Set<() => void>();
 
-    const doc: MetaDocument<UserState> = {
+    const doc: MetaDocument = {
         data() {
             snapshot ??= handle
                 ? normalizeImmutableStrings(handle.doc())

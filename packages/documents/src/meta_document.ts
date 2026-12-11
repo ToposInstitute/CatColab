@@ -1,32 +1,12 @@
-import type { DocumentType } from "catcolab-document-types";
+import type { UserState } from "catcolab-api/src/user_state";
+
 import type { DeepReadonly } from "./util/deep-readonly";
 
-export interface UserInfo {
-    username: string | null;
-    displayName: string | null;
-}
+export type { DocInfo, RelationInfo, UserInfo } from "catcolab-api/src/user_state";
 
-export interface RelationInfo {
-    refId: Uint8Array;
-    relationType: string;
-}
+export type MetaDocumentData = UserState;
 
-export interface DocInfo {
-    name: string;
-    typeName: DocumentType;
-    createdAt: number;
-    deletedAt: number | null;
-    dependsOn: RelationInfo[];
-    usedBy: RelationInfo[];
-}
-
-export interface MetaDocumentData {
-    profile: UserInfo;
-    knownUsers: Record<string, UserInfo | undefined>;
-    documents: Record<string, DocInfo | undefined>;
-}
-
-export interface MetaDocument<MD extends MetaDocumentData = MetaDocumentData> {
-    data(): DeepReadonly<MD>;
+export interface MetaDocument {
+    data(): DeepReadonly<MetaDocumentData>;
     onChange(callback: () => void): () => void;
 }

@@ -5,9 +5,7 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
-  '@automerge/automerge@3.5.0':
-    hash: 1b451d5888023b0f28b6ef72a15ce4962bed3fbd8d4acabe83fd063e50bd4992
-    path: ../../patches/@automerge__automerge@3.5.0.patch
+  '@automerge/automerge@3.5.0': 1b451d5888023b0f28b6ef72a15ce4962bed3fbd8d4acabe83fd063e50bd4992
 
 importers:
 
@@ -50,6 +48,9 @@ importers:
       '@types/uuid':
         specifier: ^10.0.0
         version: 10.0.0
+      catcolab-api:
+        specifier: link:../backend/pkg
+        version: link:../backend/pkg
       catcolab-logics:
         specifier: link:../logics
         version: link:../logics
