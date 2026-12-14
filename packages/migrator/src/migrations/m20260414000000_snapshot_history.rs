@@ -224,7 +224,7 @@ impl Operation<Postgres> for PopulateHeads {
 /// the connection's `current_database()` (for the actual database name). This
 /// ensures the pool connects to the correct database even in test environments
 /// where `#[sqlx::test]` creates temporary databases.
-async fn pool_for_current_database(conn: &mut PgConnection) -> Result<PgPool, Error> {
+pub(super) async fn pool_for_current_database(conn: &mut PgConnection) -> Result<PgPool, Error> {
     let db_name: String =
         sqlx::query_scalar("SELECT current_database()").fetch_one(&mut *conn).await?;
 
