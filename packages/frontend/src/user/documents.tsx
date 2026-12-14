@@ -1,18 +1,18 @@
 import { Title } from "@solidjs/meta";
-import type { DocInfo } from "catcolab-api/src/user_state";
+import { createDocumentSearchView } from "catcolab-documents-solid";
 import { getAuth } from "firebase/auth";
 import X from "lucide-solid/icons/x";
 import { useFirebaseApp } from "solid-firebase";
 import { createMemo, createSignal, useContext } from "solid-js";
 import invariant from "tiny-invariant";
 
+import type { DocumentSearchResult } from "catcolab-documents";
 import { IconButton } from "catcolab-ui-components";
-import { documentTypeLabel } from "../api";
+import { documentTypeLabel, useBinder } from "../api";
 import { BrandedToolbar, PageActionsContext } from "../page";
-import { DocumentList, filterDocuments } from "./document_list";
+import { DocumentList } from "./document_list";
 import { LoginGate } from "./login";
-import { useUserSettings } from "./user_settings";
-import { useUserState } from "./user_state_context";
+import { isDocumentVisible, useUserSettings } from "./user_settings";
 
 import "./documents.css";
 import styles from "./menu_pages.module.css";
@@ -36,19 +36,16 @@ export default function UserDocuments() {
 }
 
 function DocumentsSearch() {
-    const userState = useUserState();
     const { settings } = useUserSettings();
     const [searchQuery, setSearchQuery] = createSignal("");
     const actions = useContext(PageActionsContext);
     invariant(actions, "Page actions should be provided");
 
-    const documents = createMemo(() =>
-        filterDocuments(userState.documents, {
-            query: searchQuery().trim(),
-            deleted: false,
-            settings: settings(),
-        }),
-    );
+    const matches = createDocumentSearchView(useBinder(), searchQuery);
+    const documents = createMemo(() => {
+        const currentSettings = settings();
+        return matches().filter((doc) => isDocumentVisible(doc, currentSettings));
+    });
 
     const gridColumns = (
         <>
@@ -81,7 +78,7 @@ function DocumentsSearch() {
     );
 }
 
-function DeleteButton(props: { doc: DocInfo & { refId: string } }) {
+function DeleteButton(props: { doc: DocumentSearchResult }) {
     const firebaseApp = useFirebaseApp();
     const auth = getAuth(firebaseApp);
     const actions = useContext(PageActionsContext);
@@ -98,7 +95,7 @@ function DeleteButton(props: { doc: DocInfo & { refId: string } }) {
         e.stopPropagation();
         e.preventDefault();
         await actions.showDeleteDialog({
-            refId: props.doc.refId,
+            refId: props.doc.ref.id,
             name: props.doc.name,
             typeName: documentTypeLabel(props.doc.typeName),
         });
