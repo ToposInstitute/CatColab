@@ -60,11 +60,7 @@ describe("LLM execution scope", () => {
         try {
             const scope = await createLLMConversationExecutionScope(conversation, binder);
             try {
-                expect(Object.keys(scope.bindings)).toEqual([
-                    "document_Bare",
-                    "listRelatedDocuments",
-                    "searchDocuments",
-                ]);
+                expect(Object.keys(scope.bindings)).toEqual(["document_Bare", "searchDocuments"]);
                 expect(scope.systemPromptSuffix).not.toContain("The cell types");
             } finally {
                 scope.abort();
@@ -75,7 +71,7 @@ describe("LLM execution scope", () => {
         }
     });
 
-    test("follows relations from a non-attached binding through a document summary", async () => {
+    test("finds documents outside the execution scope by title", async () => {
         const binder = createBinder();
         const notebook = await binder.createNotebook(Empty, { title: "Notebook" });
         const conversation = await binder.createLLMConversation(notebook, "test", {
@@ -91,16 +87,12 @@ describe("LLM execution scope", () => {
             const scope = await createLLMConversationExecutionScope(conversation, binder);
             try {
                 const result = await contextExec(
-                    `const [followup] = listRelatedDocuments(document_Neighbor, { direction: "used-by" })["llmconversation-of"];
-                    const [parent] = listRelatedDocuments(followup, { direction: "depends-on" })["llmconversation-of"];
-                    const hits = searchDocuments("follow");
-                    const [parentFromSearch] = listRelatedDocuments(hits[0], { direction: "depends-on" })["llmconversation-of"];
-                    return [followup.name, parent.name, hits.map(({ name }) => name), parentFromSearch.name];`,
+                    `return searchDocuments("  FOLLOW  ").map(({ name, typeName }) => [name, typeName]);`,
                     scope.bindings,
                 );
                 expect(result).toEqual({
                     tag: "Ok",
-                    value: '["Followup","Neighbor",["Followup"],"Neighbor"]',
+                    value: '[["Followup","llmconversation"]]',
                 });
             } finally {
                 scope.abort();

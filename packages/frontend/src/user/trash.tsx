@@ -39,9 +39,10 @@ function TrashBinSearch() {
     const { settings } = useUserSettings();
     const [searchQuery, setSearchQuery] = createSignal("");
 
-    const matches = createDocumentSearchView(useBinder(), searchQuery, {
+    const matches = createDocumentSearchView(useBinder(), () => ({
+        titleContains: searchQuery(),
         status: "deleted",
-    });
+    }));
     const documents = createMemo(() => {
         const currentSettings = settings();
         return matches().filter((doc) => isDocumentVisible(doc, currentSettings));

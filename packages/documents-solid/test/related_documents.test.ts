@@ -1,17 +1,15 @@
-import { createComputed, createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal } from "solid-js";
 import { describe, expect, test, vi } from "vitest";
 
 import {
     createBinder,
     createInMemoryStore,
-    type DeepReadonly,
     type DocInfo,
     type MetaDocument,
     type MetaDocumentData,
-    type RelatedDocuments,
-    type RelatedDocumentsOptions,
+    type RelatedDocumentsParams,
 } from "catcolab-documents";
-import { createRelatedDocumentsView } from "../src";
+import { createDocumentSearchView } from "../src";
 
 const origin = { id: "origin", version: null };
 const other = { id: "other", version: null };
@@ -45,7 +43,6 @@ function fixture() {
             [relatedId]: documentInfo("Related"),
         },
     };
-    const getSnapshot = vi.fn<MetaDocument["data"]>(() => data);
     const subscribe = vi.fn<MetaDocument["onChange"]>((callback) => {
         listeners.add(callback);
         return () => {
@@ -55,10 +52,9 @@ function fixture() {
     return {
         binder: createBinder({
             ...createInMemoryStore(),
-            meta: { data: getSnapshot, onChange: subscribe },
+            meta: { data: () => data, onChange: subscribe },
         }),
         data,
-        getSnapshot,
         subscribe,
         listeners,
         notify() {
@@ -69,60 +65,28 @@ function fixture() {
     };
 }
 
-describe("Solid related documents", () => {
-    test("requeries on metadata changes but only publishes changed results", () => {
-        const { binder, data, getSnapshot, notify, listeners } = fixture();
-        const observed = vi.fn<(related: DeepReadonly<RelatedDocuments>) => void>();
-        const dispose = createRoot((dispose) => {
-            const view = createRelatedDocumentsView(binder, () => origin, { direction: "used-by" });
-            createComputed(() => observed(view()));
-            return dispose;
-        });
-        try {
-            expect(getSnapshot).toHaveBeenCalledOnce();
-            expect(observed).toHaveBeenCalledOnce();
-            data.documents.unrelated = documentInfo("Unrelated");
-            notify();
-            expect(getSnapshot).toHaveBeenCalledTimes(2);
-            expect(observed).toHaveBeenCalledOnce();
-
-            data.documents[relatedId] = documentInfo("Renamed");
-            notify();
-            expect(observed).toHaveBeenCalledTimes(2);
-            expect(observed.mock.lastCall?.[0]["instance-of"]).toEqual([
-                {
-                    ref: { id: relatedId, version: null },
-                    name: "Renamed",
-                    typeName: "model",
-                    createdAt: 0,
-                },
-            ]);
-        } finally {
-            dispose();
-        }
-        expect(listeners.size).toBe(0);
-        notify();
-        expect(getSnapshot).toHaveBeenCalledTimes(3);
-    });
-
+describe("Solid document search with relations", () => {
     test("updates for ref and option changes without resubscribing", () => {
-        const { binder, subscribe, listeners } = fixture();
+        const { binder, data, subscribe, listeners, notify } = fixture();
         const owner = createRoot((dispose) => {
-            const [ref, setRef] = createSignal(other);
-            const [options, setOptions] = createSignal<RelatedDocumentsOptions>({
+            const [relatedTo, setRelatedTo] = createSignal<RelatedDocumentsParams>({
+                docRef: other,
                 direction: "both",
             });
-            const view = createRelatedDocumentsView(binder, ref, options);
-            return { view, setRef, setOptions, dispose };
+            const view = createDocumentSearchView(binder, () => ({ relatedTo: relatedTo() }));
+            return { view, setRelatedTo, dispose };
         });
         try {
-            expect(owner.view()["instance-of"]).toHaveLength(1);
-            owner.setRef({ id: "missing", version: null });
-            expect(owner.view()["instance-of"]).toEqual([]);
-            owner.setRef(origin);
-            expect(owner.view()["instance-of"]).toHaveLength(1);
-            owner.setOptions({ direction: "depends-on" });
-            expect(owner.view()["instance-of"]).toEqual([]);
+            expect(owner.view()).toHaveLength(1);
+            owner.setRelatedTo({ docRef: { id: "missing", version: null }, direction: "both" });
+            expect(owner.view()).toEqual([]);
+            owner.setRelatedTo({ docRef: origin, direction: "both" });
+            expect(owner.view()).toHaveLength(1);
+            data.documents[relatedId] = documentInfo("Renamed");
+            notify();
+            expect(owner.view().map(({ name }) => name)).toEqual(["Renamed"]);
+            owner.setRelatedTo({ docRef: origin, direction: "depends-on" });
+            expect(owner.view()).toEqual([]);
             expect(subscribe).toHaveBeenCalledOnce();
             expect(listeners.size).toBe(1);
         } finally {

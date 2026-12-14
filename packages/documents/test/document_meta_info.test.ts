@@ -7,19 +7,7 @@ import {
     createInMemoryStore,
     type DocInfo,
     type MetaDocumentData,
-    type RelatedDocuments,
 } from "catcolab-documents";
-
-function grouped(overrides: Partial<RelatedDocuments> = {}): RelatedDocuments {
-    return {
-        "analysis-of": [],
-        "diagram-in": [],
-        "instance-of": [],
-        "llmconversation-of": [],
-        instantiation: [],
-        ...overrides,
-    };
-}
 
 async function fixture() {
     const binder = createBinder();
@@ -54,99 +42,66 @@ function documentInfo(name: string): DocInfo {
 describe("document meta info", () => {
     test("queries only one hop in either direction and filters links", async () => {
         const { binder, notebook, instance, conversation } = await fixture();
+        const children = binder.searchDocuments({
+            titleContains: "  INSTANCE ",
+            relatedTo: { docRef: notebook.ref, direction: "both" },
+        });
+        expect(children).toEqual([
+            expect.objectContaining({
+                ref: { id: instance.ref.id, version: null },
+                typeName: "instance",
+                name: "Instance",
+                matchedLinkTypes: ["instance-of"],
+            }),
+        ]);
         expect(
-            binder.listRelatedDocuments(notebook.ref, {
-                direction: "both",
+            binder.searchDocuments({
+                titleContains: "Conversation",
+                relatedTo: { docRef: notebook.ref, direction: "both" },
             }),
-        ).toEqual(
-            grouped({
-                "instance-of": [
-                    expect.objectContaining({
-                        ref: { id: instance.ref.id, version: null },
-                        typeName: "instance",
-                        name: "Instance",
-                    }),
-                ],
-            }),
-        );
+        ).toEqual([]);
         expect(
-            binder.listRelatedDocuments(notebook.ref, {
-                direction: "depends-on",
+            binder.searchDocuments({
+                relatedTo: { docRef: notebook.ref, direction: "depends-on" },
             }),
-        ).toEqual(grouped());
+        ).toEqual([]);
         expect(
-            binder.listRelatedDocuments(instance.ref, {
-                direction: "depends-on",
-            }),
-        ).toEqual(
-            grouped({
-                "instance-of": [
-                    expect.objectContaining({
-                        ref: { id: notebook.ref.id, version: null },
-                    }),
-                ],
-            }),
-        );
+            binder
+                .searchDocuments({
+                    relatedTo: { docRef: instance.ref, direction: "depends-on" },
+                })
+                .map(({ ref }) => ref),
+        ).toEqual([notebook.ref]);
         expect(
-            binder.listRelatedDocuments(instance.ref, {
-                direction: "used-by",
-            }),
-        ).toEqual(
-            grouped({
-                "llmconversation-of": [
-                    expect.objectContaining({
-                        ref: { id: conversation.ref.id, version: null },
-                    }),
-                ],
-            }),
-        );
+            binder
+                .searchDocuments({
+                    relatedTo: { docRef: instance.ref, direction: "used-by" },
+                })
+                .map(({ ref }) => ref),
+        ).toEqual([conversation.ref]);
         expect(
-            binder.listRelatedDocuments(conversation.ref, {
-                direction: "depends-on",
-            }),
-        ).toEqual(
-            grouped({
-                "llmconversation-of": [
-                    expect.objectContaining({
-                        ref: { id: instance.ref.id, version: null },
-                    }),
-                ],
-            }),
-        );
+            binder
+                .searchDocuments({
+                    relatedTo: { docRef: conversation.ref, direction: "depends-on" },
+                })
+                .map(({ ref }) => ref),
+        ).toEqual([instance.ref]);
         expect(
-            binder.listRelatedDocuments(instance.ref, {
-                direction: "both",
-                linkTypes: [],
+            binder.searchDocuments({
+                relatedTo: { docRef: instance.ref, direction: "both", linkTypes: [] },
             }),
-        ).toEqual(grouped());
+        ).toEqual([]);
         expect(
-            binder.listRelatedDocuments(instance.ref, {
-                direction: "both",
-                linkTypes: ["instance-of"],
-            }),
-        ).toEqual(
-            grouped({
-                "instance-of": [
-                    expect.objectContaining({
-                        ref: { id: notebook.ref.id, version: null },
-                    }),
-                ],
-            }),
-        );
-        expect(
-            binder.listRelatedDocuments(instance.ref, {
-                direction: "both",
-                linkTypes: ["llmconversation-of"],
-            }),
-        ).toEqual(
-            grouped({
-                "llmconversation-of": [
-                    expect.objectContaining({
-                        ref: { id: conversation.ref.id, version: null },
-                    }),
-                ],
-            }),
-        );
+            binder
+                .searchDocuments({
+                    relatedTo: {
+                        docRef: instance.ref,
+                        direction: "both",
+                        linkTypes: ["instance-of"],
+                    },
+                })
+                .map(({ ref }) => ref),
+        ).toEqual([notebook.ref]);
     });
 
     test("subscribes to metadata changes across documents", async () => {
@@ -202,40 +157,32 @@ describe("document meta info", () => {
             },
         };
         snapshot = data;
+        const relatedTo = { docRef: origin.ref, direction: "both" } as const;
+        expect(binder.searchDocuments({ relatedTo })).toEqual([
+            expect.objectContaining({
+                ref: { id: target.ref.id, version: null },
+                typeName: "model",
+                name: "Target",
+                createdAt: 123,
+                matchedLinkTypes: ["instance-of", "instantiation"],
+            }),
+        ]);
         expect(
-            binder.listRelatedDocuments(origin.ref, {
-                direction: "both",
-            }),
-        ).toEqual(
-            grouped({
-                "instance-of": [
-                    {
-                        ref: { id: target.ref.id, version: null },
-                        typeName: "model",
-                        name: "Target",
-                        createdAt: 123,
-                    },
-                ],
-                instantiation: [
-                    expect.objectContaining({
-                        ref: { id: target.ref.id, version: null },
-                        name: "Target",
-                    }),
-                ],
-            }),
-        );
+            binder.searchDocuments({ relatedTo, status: "deleted" }).map(({ ref }) => ref),
+        ).toEqual([deleted.ref]);
         data.documents[deleted.ref.id]!.deletedAt = null;
         expect(
-            binder.listRelatedDocuments(origin.ref, {
-                direction: "both",
-            })["instance-of"],
+            binder.searchDocuments({
+                relatedTo: { ...relatedTo, linkTypes: ["instance-of"] },
+            }),
         ).toHaveLength(2);
+        expect(
+            binder.searchDocuments({
+                relatedTo: { ...relatedTo, linkTypes: ["llmconversation-of"] },
+            }),
+        ).toEqual([]);
         data.documents[origin.ref.id]!.dependsOn = [];
         data.documents[origin.ref.id]!.usedBy = [];
-        expect(
-            binder.listRelatedDocuments(origin.ref, {
-                direction: "both",
-            }),
-        ).toEqual(grouped());
+        expect(binder.searchDocuments({ relatedTo })).toEqual([]);
     });
 });

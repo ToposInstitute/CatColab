@@ -120,7 +120,13 @@ describe("private document handles", { timeout: 20_000 }, () => {
             content: store.getDocumentSnapshot(diagram),
         });
         expect(
-            binder.listRelatedDocuments(notebook.ref, { direction: "used-by" })["diagram-in"],
+            binder.searchDocuments({
+                relatedTo: {
+                    docRef: notebook.ref,
+                    direction: "used-by",
+                    linkTypes: ["diagram-in"],
+                },
+            }),
         ).toEqual([expect.objectContaining({ ref: store.getDocumentRef(diagram) })]);
     });
 
@@ -136,15 +142,31 @@ describe("private document handles", { timeout: 20_000 }, () => {
             title: "Conversation",
         });
         expect(
-            binder.listRelatedDocuments(notebook.ref, { direction: "used-by" })["instance-of"],
+            binder.searchDocuments({
+                relatedTo: {
+                    docRef: notebook.ref,
+                    direction: "used-by",
+                    linkTypes: ["instance-of"],
+                },
+            }),
         ).toEqual([expect.objectContaining({ ref: instance.ref })]);
         expect(
-            binder.listRelatedDocuments(instance.ref, { direction: "depends-on" })["instance-of"],
+            binder.searchDocuments({
+                relatedTo: {
+                    docRef: instance.ref,
+                    direction: "depends-on",
+                    linkTypes: ["instance-of"],
+                },
+            }),
         ).toEqual([expect.objectContaining({ ref: notebook.ref })]);
         expect(
-            binder.listRelatedDocuments(instance.ref, { direction: "used-by" })[
-                "llmconversation-of"
-            ],
+            binder.searchDocuments({
+                relatedTo: {
+                    docRef: instance.ref,
+                    direction: "used-by",
+                    linkTypes: ["llmconversation-of"],
+                },
+            }),
         ).toEqual([expect.objectContaining({ ref: conversation.ref })]);
         expect(
             (await binder.getDocumentSnapshotFromRef({ id: "missing", version: null })).tag,

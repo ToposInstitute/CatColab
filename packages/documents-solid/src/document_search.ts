@@ -1,11 +1,10 @@
 import { type Accessor, createMemo, createSignal, getOwner, onCleanup } from "solid-js";
 
-import type { Binder, DocumentSearchOptions } from "catcolab-documents";
+import type { Binder, DocumentSearchParams } from "catcolab-documents";
 
 export function createDocumentSearchView(
     binder: Pick<Binder<unknown, unknown>, "meta" | "searchDocuments">,
-    query: string | Accessor<string>,
-    options?: DocumentSearchOptions,
+    params: DocumentSearchParams | Accessor<DocumentSearchParams>,
 ) {
     if (!getOwner()) {
         throw new Error("Document search views must be created within a Solid owner.");
@@ -15,6 +14,6 @@ export function createDocumentSearchView(
     onCleanup(binder.meta.onChange(() => setRevision((value) => value + 1)));
     return createMemo(() => {
         revision();
-        return binder.searchDocuments(typeof query === "function" ? query() : query, options);
+        return binder.searchDocuments(typeof params === "function" ? params() : params);
     });
 }

@@ -8,16 +8,11 @@ import type { DocumentRef, DocumentStore } from "./document-store";
 import { createInMemoryStore } from "./document-store";
 import type { DocumentChange } from "./document-store";
 import { getBoundHandle } from "./document/handle_registry";
-import {
-    collectRelatedDocuments,
-    type RelatedDocuments,
-    type RelatedDocumentsOptions,
-} from "./document/meta_info";
 import { parseInstanceData } from "./instance/data";
 import { instanceFromStore, type Instance } from "./instance/document";
 import { type LLMConversation, llmConversationFromStore } from "./llm-conversation";
 import {
-    type DocumentSearchOptions,
+    type DocumentSearchParams,
     type DocumentSearchResult,
     filterDocuments,
     type MetaDocument,
@@ -38,14 +33,7 @@ export interface Binder<Handle, Version> {
     //TODO: We shouldn't be exposing this but it is needed for resolving linked documents in frontend LLM execution scopes.
     getDocumentSnapshotFromRef(ref: DocumentRef): Promise<Result<DeepReadonly<Document>>>;
 
-    listRelatedDocuments(
-        ref: DocumentRef,
-        options: RelatedDocumentsOptions,
-    ): DeepReadonly<RelatedDocuments>;
-    searchDocuments(
-        query: string,
-        options?: DocumentSearchOptions,
-    ): readonly DocumentSearchResult[];
+    searchDocuments(params: DocumentSearchParams): readonly DocumentSearchResult[];
 
     createNotebook<S extends Shape & { readonly theory: string }>(
         shape: S,
@@ -115,9 +103,7 @@ function binderFromStore<Handle, Version>(
                 ? result
                 : { tag: "Ok", content: store.getDocumentSnapshot(result.content) };
         },
-        listRelatedDocuments: (ref, options) => collectRelatedDocuments(store.meta, ref, options),
-        searchDocuments: (query, options) =>
-            filterDocuments(store.meta.data().documents, query, options),
+        searchDocuments: (params) => filterDocuments(store.meta.data().documents, params),
         async createNotebook<S extends Shape & { readonly theory: string }>(
             shape: S,
             options: { title: string },
