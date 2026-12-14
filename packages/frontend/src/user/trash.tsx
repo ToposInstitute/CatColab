@@ -42,7 +42,7 @@ function TrashBinSearch() {
 
     const documents = createMemo(() =>
         filterDocuments(userState.documents, {
-            query: searchQuery().trim().toLowerCase(),
+            query: searchQuery().trim(),
             deleted: true,
             settings: settings(),
         }),

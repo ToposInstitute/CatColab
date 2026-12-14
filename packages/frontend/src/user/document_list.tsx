@@ -6,6 +6,7 @@ import { createMemo, createSignal, For, type JSX, Show, useContext } from "solid
 import { stringify as uuidStringify } from "uuid";
 
 import type { UserSettings } from "catcolab-api";
+import { matchingDocuments } from "catcolab-documents";
 import { RelativeTime, createVirtualList, DocumentTypeIcon } from "catcolab-ui-components";
 import type { LinkType } from "catlog-wasm";
 import { TheoryLibraryContext } from "../theory";
@@ -24,16 +25,9 @@ export function filterDocuments(
         settings?: UserSettings;
     },
 ): (DocInfo & { refId: string })[] {
-    return (Object.entries(documents) as [string, DocInfo][])
+    return matchingDocuments(documents, opts)
         .filter(([, doc]) => isDocumentVisible(doc, opts.settings))
-        .filter(([, doc]) => (opts.deleted ? doc.deletedAt !== null : doc.deletedAt === null))
         .map(([refId, doc]) => Object.assign({ refId }, doc))
-        .filter((doc) => {
-            if (opts.query === "") {
-                return true;
-            }
-            return doc.name.toLowerCase().includes(opts.query);
-        })
         .toSorted((a, b) => {
             if (opts.deleted) {
                 return (b.deletedAt ?? 0) - (a.deletedAt ?? 0);
