@@ -59,9 +59,9 @@ test("title search follows queries and catalog changes and cleans up", () => {
     };
     const root = createRoot((dispose) => {
         const [query, setQuery] = createSignal("[2026]");
-        const active = createDocumentSearchView(binder, query);
-        const deleted = createDocumentSearchView(binder, "", { status: "deleted" });
-        const recent = createDocumentSearchView(binder, "");
+        const active = createDocumentSearchView(binder, () => ({ titleContains: query() }));
+        const deleted = createDocumentSearchView(binder, { status: "deleted" });
+        const recent = createDocumentSearchView(binder, {});
         return { active, deleted, recent, setQuery, dispose };
     });
     try {

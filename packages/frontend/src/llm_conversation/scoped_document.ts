@@ -1,4 +1,4 @@
-import type { DocumentRef, InstanceValidation, Issue, ModelValidation } from "catcolab-documents";
+import type { InstanceValidation, Issue, ModelValidation } from "catcolab-documents";
 
 type DocumentValidation = ModelValidation | InstanceValidation;
 
@@ -14,7 +14,6 @@ export type DocumentDraft = {
 export type ScopedDocument = {
     binding: string;
     value: unknown;
-    originalRef: DocumentRef;
     description: string;
     validate(): Promise<ReadonlyArray<string>>;
 };

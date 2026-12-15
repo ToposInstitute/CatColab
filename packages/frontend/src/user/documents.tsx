@@ -41,7 +41,7 @@ function DocumentsSearch() {
     const actions = useContext(PageActionsContext);
     invariant(actions, "Page actions should be provided");
 
-    const matches = createDocumentSearchView(useBinder(), searchQuery);
+    const matches = createDocumentSearchView(useBinder(), () => ({ titleContains: searchQuery() }));
     const documents = createMemo(() => {
         const currentSettings = settings();
         return matches().filter((doc) => isDocumentVisible(doc, currentSettings));

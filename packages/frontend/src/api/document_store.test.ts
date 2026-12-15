@@ -191,7 +191,7 @@ describe("API store meta", () => {
         await load(handle);
         expect(observed).toEqual([null, "alice"]);
         expect(data.documents.example).toEqual(handle.doc().documents.example);
-        expect(binder.searchDocuments("AMPLE")).toEqual([
+        expect(binder.searchDocuments({ titleContains: "AMPLE" })).toEqual([
             { ...handle.doc().documents.example, ref: { id: "example", version: null } },
         ]);
         const before = binder.meta.data();
@@ -572,7 +572,7 @@ describe("API document store", () => {
         expect(local.content.ref.server).toBe(server);
     });
 
-    test("lists API document meta indexed by link type", async () => {
+    test("searches API documents by relation", async () => {
         const { binder, schema } = await createFixtureWithSchema();
         const result = await binder.loadInstanceFromRef(schema, {
             id: instanceRef,
@@ -584,64 +584,44 @@ describe("API document store", () => {
         }
         const instance = result.content;
         expect(
-            binder.listRelatedDocuments(schema.ref, {
-                direction: "used-by",
+            binder.searchDocuments({
+                titleContains: "instance",
+                relatedTo: { docRef: schema.ref, direction: "used-by" },
             }),
-        ).toEqual({
-            "analysis-of": [],
-            "diagram-in": [],
-            "instance-of": [
-                expect.objectContaining({
-                    ref: instance.ref,
-                    name: "Instance",
-                    typeName: "instance",
-                }),
-            ],
-            "llmconversation-of": [],
-            instantiation: [],
-        });
+        ).toEqual([
+            expect.objectContaining({
+                ref: instance.ref,
+                name: "Instance",
+                typeName: "instance",
+                matchedLinkTypes: ["instance-of"],
+            }),
+        ]);
         expect(
-            binder.listRelatedDocuments(instance.ref, {
-                direction: "depends-on",
+            binder.searchDocuments({
+                titleContains: "schema",
+                relatedTo: { docRef: instance.ref, direction: "depends-on" },
             }),
-        ).toEqual({
-            "analysis-of": [],
-            "diagram-in": [],
-            "instance-of": [
-                expect.objectContaining({
-                    ref: schema.ref,
-                    name: "Schema",
-                    typeName: "model",
-                }),
-            ],
-            "llmconversation-of": [],
-            instantiation: [],
-        });
-        const empty = {
-            "analysis-of": [],
-            "diagram-in": [],
-            "instance-of": [],
-            "llmconversation-of": [],
-            instantiation: [],
-        };
+        ).toEqual([
+            expect.objectContaining({ ref: schema.ref, name: "Schema", typeName: "model" }),
+        ]);
         expect(
-            binder.listRelatedDocuments(instance.ref, {
-                direction: "used-by",
+            binder.searchDocuments({
+                relatedTo: { docRef: instance.ref, direction: "used-by" },
             }),
-        ).toEqual(empty);
+        ).toEqual([]);
         expect(
-            binder.listRelatedDocuments(schema.ref, {
-                direction: "depends-on",
+            binder.searchDocuments({
+                relatedTo: { docRef: schema.ref, direction: "depends-on" },
             }),
-        ).toEqual(empty);
+        ).toEqual([]);
     });
 
     test("relation queries follow meta changes", async () => {
         const { binder, schema, userStateHandle } = await createFixtureWithSchema();
         const related = () =>
-            binder.listRelatedDocuments(schema.ref, {
-                direction: "used-by",
-            })["instance-of"];
+            binder.searchDocuments({
+                relatedTo: { docRef: schema.ref, direction: "used-by", linkTypes: ["instance-of"] },
+            });
         expect(related()).toHaveLength(1);
         userStateHandle.change((doc) => {
             doc.documents[instanceRef]!.deletedAt = Date.now();

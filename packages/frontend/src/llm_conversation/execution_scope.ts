@@ -3,9 +3,8 @@ import {
     type AnyCellType,
     type Binder,
     type DocumentRef,
-    type DocumentSummary,
+    type DocumentSearchResult,
     type LLMConversation,
-    type RelatedDocumentsOptions,
     type Shape,
     type SupportedDocument,
     type Transaction,
@@ -54,7 +53,6 @@ export async function createLLMConversationExecutionScope<
         bindings: Object.freeze({
             ...Object.fromEntries(documents.map(({ binding, value }) => [binding, value])),
             ...vocabularies,
-            listRelatedDocuments: createListRelatedDocuments(binder, documents),
             searchDocuments: createSearchDocuments(binder),
         }),
         systemPromptSuffix: [
@@ -77,34 +75,15 @@ export async function createLLMConversationExecutionScope<
     };
 }
 
+type DocumentSummary = Pick<DocumentSearchResult, "name" | "typeName" | "createdAt" | "ref">;
+
 function createSearchDocuments(
     binder: Pick<Binder<unknown, unknown>, "searchDocuments">,
 ): (query: string) => DocumentSummary[] {
     return (query) =>
-        binder.searchDocuments(query).map(({ ref, name, typeName, createdAt }) => ({
-            ref,
-            name,
-            typeName,
-            createdAt,
-        }));
-}
-
-function createListRelatedDocuments(
-    binder: Pick<Binder<unknown, unknown>, "listRelatedDocuments">,
-    documents: readonly ScopedDocument[],
-) {
-    return (document: SupportedDocument | DocumentSummary, options: RelatedDocumentsOptions) => {
-        const scopedDocument = documents.find(({ value }) => value === document);
-        if (scopedDocument !== undefined) {
-            return binder.listRelatedDocuments(scopedDocument.originalRef, options);
-        }
-
-        const ref = document.ref;
-        if (ref === undefined) {
-            throw new Error("Pass a document binding or a summary returned by document lookup.");
-        }
-        return binder.listRelatedDocuments(ref, options);
-    };
+        binder
+            .searchDocuments({ titleContains: query })
+            .map(({ ref, name, typeName, createdAt }) => ({ ref, name, typeName, createdAt }));
 }
 
 async function createScopedDocuments<
@@ -122,25 +101,29 @@ async function createScopedDocuments<
     const origin = conversation.attachment;
 
     const originRef = origin.ref;
-    const dependsOn = binder.listRelatedDocuments(originRef, { direction: "depends-on" });
-    const usedBy = binder.listRelatedDocuments(originRef, { direction: "used-by" });
+    const dependsOn = binder.searchDocuments({
+        relatedTo: { docRef: originRef, direction: "depends-on" },
+    });
+    const usedBy = binder.searchDocuments({
+        relatedTo: { docRef: originRef, direction: "used-by" },
+    });
 
     // Stage the origin together with every document it depends on and every
     // document that depends on it. The running conversation is the one
     // exception: we don't put it into the scope.
     const conversationRefId = conversation.ref.id;
     const entries: Array<ScopeEntry> = [];
-    for (const link of Object.keys(dependsOn) as LinkType[]) {
-        for (const { ref } of dependsOn[link]) {
+    for (const { ref, matchedLinkTypes } of dependsOn) {
+        for (const link of matchedLinkTypes ?? []) {
             entries.push({ kind: "dependency", link, ref });
         }
     }
     entries.push({ kind: "attachment" });
-    for (const link of Object.keys(usedBy) as LinkType[]) {
-        for (const { ref } of usedBy[link]) {
-            if (ref.id === conversationRefId) {
-                continue;
-            }
+    for (const { ref, matchedLinkTypes } of usedBy) {
+        if (ref.id === conversationRefId) {
+            continue;
+        }
+        for (const link of matchedLinkTypes ?? []) {
             entries.push({ kind: "dependent", link, ref });
         }
     }
@@ -205,7 +188,6 @@ async function createScopedDocuments<
     const scopedDocument = (key: string, description: string): ScopedDocument => ({
         binding: bindingOfKey.get(key)!,
         value: draftDocs[key]!,
-        originalRef: staged[key]!.ref,
         description,
         validate: () => validateDraft(draftDocs[key]!, bindingOfKey.get(key)!),
     });

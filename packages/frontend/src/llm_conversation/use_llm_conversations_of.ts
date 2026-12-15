@@ -1,4 +1,4 @@
-import { createRelatedDocumentsView } from "catcolab-documents-solid";
+import { createDocumentSearchView } from "catcolab-documents-solid";
 import { type Accessor, createMemo, createResource, mapArray, type Resource } from "solid-js";
 
 import type { DocumentRef } from "catcolab-documents";
@@ -26,18 +26,16 @@ export function useLLMConversationsOf(
     const originIds = createMemo(() => [...new Set(refIds())]);
     const originRelations = mapArray(originIds, (id) => {
         const ref = refForId(id);
-        return createRelatedDocumentsView(binder, () => ref, { direction: "both" });
+        return createDocumentSearchView(binder, { relatedTo: { docRef: ref, direction: "both" } });
     });
 
     const scopeIds = createMemo(
         () => {
             const ids = new Set(originIds());
             for (const related of originRelations()) {
-                for (const group of Object.values(related())) {
-                    for (const summary of group) {
-                        if (summary.typeName !== "llmconversation") {
-                            ids.add(summary.ref.id);
-                        }
+                for (const summary of related()) {
+                    if (summary.typeName !== "llmconversation") {
+                        ids.add(summary.ref.id);
                     }
                 }
             }
@@ -49,11 +47,18 @@ export function useLLMConversationsOf(
 
     const conversationRelations = mapArray(scopeIds, (id) => {
         const ref = refForId(id);
-        const related = createRelatedDocumentsView(binder, () => ref, {
-            direction: "used-by",
-            linkTypes: ["llmconversation-of"],
+        const related = createDocumentSearchView(binder, {
+            relatedTo: { docRef: ref, direction: "used-by", linkTypes: ["llmconversation-of"] },
         });
-        return () => ({ ref, summaries: related()["llmconversation-of"] });
+        return createMemo(() => ({ ref, summaries: related() }), undefined, {
+            equals: (a, b) =>
+                a.summaries.length === b.summaries.length &&
+                a.summaries.every(
+                    (summary, i) =>
+                        summary.ref.id === b.summaries[i]?.ref.id &&
+                        summary.createdAt === b.summaries[i]?.createdAt,
+                ),
+        });
     });
 
     const [conversations] = createResource(

@@ -4,12 +4,8 @@ export { parseInstanceStructure } from "./instance/parse-structure";
 export { parseModelNotebookStructure } from "./model/parse-structure";
 export { createBinder } from "./binder";
 export type {
-    DocumentSummary,
-    RelatedDocuments,
-    RelatedDocumentsOptions,
-} from "./document/meta_info";
-export type {
-    DocumentSearchOptions,
+    RelatedDocumentsParams,
+    DocumentSearchParams,
     DocumentSearchResult,
     MetaDocument,
     MetaDocumentData,
