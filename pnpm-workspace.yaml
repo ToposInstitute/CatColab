@@ -2,6 +2,8 @@ sharedWorkspaceLockfile: false
 # Documents uses logics in tests, and logics depends on documents. Their build:deps tasks can run in either order.
 ignoreWorkspaceCycles: true
 allowBuilds:
+  # The local Pi bridge uses only OpenAI, not the Gemini SDK's install script.
+  "@google/genai": false
   # Postinstall downloads the wasm-pack executable used by the WASM build.
   "wasm-pack@0.15.0": true
   # CBOR decoding does not require the optional native accelerator.

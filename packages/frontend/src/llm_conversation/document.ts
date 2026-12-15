@@ -160,7 +160,10 @@ async function generateLLMConversationResponse<
         createdScope = executionScope;
         abortSignal?.throwIfAborted();
         const context = LLMConversationAdapter.prepareLLMConversationInference(conversation.dump());
-        const client = createInferenceClient(inferenceKey.key);
+        const client =
+            "localPi" in inferenceKey
+                ? createInferenceClient("local-pi", `${window.location.origin}/__local_pi`)
+                : createInferenceClient(inferenceKey.key);
         const result = await runChatTurn({
             client,
             transcript: context.transcript,
