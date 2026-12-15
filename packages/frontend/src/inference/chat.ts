@@ -56,10 +56,13 @@ export type ChatTurnEvent =
     | { tag: "RunTool"; code: string }
     | { tag: "ToolResult"; code: string; result: EvalResult };
 
-/** Create an inference client configured for OpenRouter. */
-export function createInferenceClient(apiKey: string): InferenceClient {
+/** Create an inference client, defaulting to OpenRouter. */
+export function createInferenceClient(
+    apiKey: string,
+    baseURL = OPENROUTER_BASE_URL,
+): InferenceClient {
     return new OpenAI({
-        baseURL: OPENROUTER_BASE_URL,
+        baseURL,
         apiKey,
         dangerouslyAllowBrowser: true,
     });

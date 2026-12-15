@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
+    readonly CATCOLAB_DEV_PI?: boolean;
     readonly VITE_APP_TITLE: string;
     readonly VITE_SERVER_URL: string;
     readonly VITE_AUTOMERGE_REPO_URL: string;

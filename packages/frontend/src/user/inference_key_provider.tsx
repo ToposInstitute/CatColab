@@ -27,6 +27,9 @@ export function InferenceKeyProvider(props: { children: JSX.Element }) {
     const [inferenceKey, { mutate }] = createResource(
         enabledUserId,
         async (): Promise<InferenceKeyResult> => {
+            if (import.meta.env.CATCOLAB_DEV_PI) {
+                return { tag: "Ready", localPi: true };
+            }
             const result = await api.rpc.get_inference_key.query();
             if (result.tag === "Ok") {
                 return { tag: "Ready", key: result.content };

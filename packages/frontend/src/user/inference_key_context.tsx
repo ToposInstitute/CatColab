@@ -7,7 +7,10 @@ import invariant from "tiny-invariant";
 (HTTP 503, `InferenceUnavailable`)---and is distinct from an error, which
 surfaces on the resource's `error` property rather than as a value.
  */
-export type InferenceKeyResult = { tag: "Ready"; key: string } | { tag: "Unavailable" };
+export type InferenceKeyResult =
+    | { tag: "Ready"; key: string }
+    | { tag: "Ready"; localPi: true }
+    | { tag: "Unavailable" };
 
 /** Context for the authenticated user's inference key resource. */
 export const InferenceKeyContext = createContext<Resource<InferenceKeyResult>>();
