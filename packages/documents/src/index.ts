@@ -3,6 +3,7 @@ export { parseNotebookData } from "./model/data";
 export { parseInstanceStructure } from "./instance/parse-structure";
 export { parseModelNotebookStructure } from "./model/parse-structure";
 export { createBinder } from "./binder";
+export { documentLinkTypes } from "./meta_document";
 export type {
     RelatedDocumentsParams,
     DocumentSearchParams,
