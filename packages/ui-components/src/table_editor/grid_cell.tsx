@@ -83,7 +83,7 @@ export function GridCell(props: {
             aria-colindex={(edit.headerIndex().get(props.header.id) ?? 0) + 2}
             aria-selected={selected()}
             aria-invalid={invalid()}
-            aria-readonly={props.header.type.tag === "Unknown"}
+            aria-readonly={edit.readOnly() || props.header.type.tag === "Unknown"}
             title={issues().map(issueMessage).join("\n") || undefined}
             classList={{
                 [styles.selected]: selected(),
@@ -114,8 +114,8 @@ export function GridCell(props: {
                         field={props.field}
                         header={props.header}
                         allTables={props.allTables}
-                        onToggle={() => edit.toggleBool(key())}
-                        onOpenRowRef={() => edit.startEdit(key())}
+                        onToggle={edit.readOnly() ? undefined : () => edit.toggleBool(key())}
+                        onOpenRowRef={edit.readOnly() ? undefined : () => edit.startEdit(key())}
                     />
                 }
             >

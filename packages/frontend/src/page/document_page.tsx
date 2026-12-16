@@ -5,6 +5,7 @@ import { Title } from "@solidjs/meta";
 import { useLocation, useNavigate, useParams, useSearchParams } from "@solidjs/router";
 import BotMessageSquare from "lucide-solid/icons/bot-message-square";
 import ChevronsRight from "lucide-solid/icons/chevrons-right";
+import CopyIcon from "lucide-solid/icons/copy";
 import History from "lucide-solid/icons/history";
 import Maximize2 from "lucide-solid/icons/maximize-2";
 import RotateCcw from "lucide-solid/icons/rotate-ccw";
@@ -467,6 +468,19 @@ function SplitPaneToolbar(props: {
     );
 }
 
+function useDuplicateDocument() {
+    const api = useApi();
+    const navigate = useNavigate();
+
+    return async (liveDoc: AnyLiveDoc) => {
+        const doc = serializeAutomergeDocument(
+            Automerge.save<Document>(liveDoc.liveDoc.docHandle.doc()),
+        ) as Document;
+        const newRef = await api.duplicateDoc(doc);
+        navigate(`/${doc.type}/${newRef}`);
+    };
+}
+
 /** Toolbar buttons for a single document pane: side pane toggles and permissions. */
 function PaneToolbarButtons(props: {
     doc: AnyLiveDoc;
@@ -474,17 +488,7 @@ function PaneToolbarButtons(props: {
     toggleHistorySidebar: () => void;
     paneFocus: FocusHandle;
 }) {
-    const api = useApi();
-    const navigate = useNavigate();
-
-    const onDuplicate = async () => {
-        const doc = serializeAutomergeDocument(
-            Automerge.save<Document>(props.doc.liveDoc.docHandle.doc()),
-        ) as Document;
-        const newRef = await api.duplicateDoc(doc);
-        navigate(`/${doc.type}/${newRef}`);
-    };
-
+    const duplicateDocument = useDuplicateDocument();
     return (
         <>
             <IconButton
@@ -500,7 +504,7 @@ function PaneToolbarButtons(props: {
                 docName={props.doc.liveDoc.doc.name}
                 documentType={props.doc.liveDoc.doc.type}
                 docRef={props.docRef}
-                onDuplicate={onDuplicate}
+                onDuplicate={() => duplicateDocument(props.doc)}
             />
         </>
     );
@@ -624,7 +628,12 @@ export function DocumentPane(props: {
     focus: FocusHandle;
 }) {
     const api = useApi();
+    const duplicateDocument = useDuplicateDocument();
     const [isDeleted, setIsDeleted] = createSignal(false);
+    const isReadOnly = () => {
+        const { anyone, user } = props.docRef.permissions;
+        return ![anyone, user].some((level) => level === "Write" || level === "Own");
+    };
 
     createEffect(() => {
         setIsDeleted(props.docRef.isDeleted);
@@ -704,6 +713,25 @@ export function DocumentPane(props: {
                         >
                             This {documentTypeLabel(props.doc.type)} has been deleted and will not
                             be listed in your documents.
+                        </WarningBanner>
+                    </Show>
+                    <Show when={!isDeleted() && isReadOnly()}>
+                        <WarningBanner
+                            actions={
+                                <Button
+                                    variant="utility"
+                                    onClick={() => {
+                                        void duplicateDocument(props.doc).catch((error) =>
+                                            console.error("Failed to duplicate document:", error),
+                                        );
+                                    }}
+                                >
+                                    <CopyIcon size={16} /> Duplicate
+                                </Button>
+                            }
+                        >
+                            This {documentTypeLabel(props.doc.type)} is read-only. Duplicate it to
+                            make an editable copy.
                         </WarningBanner>
                     </Show>
                     <Switch>

@@ -19,7 +19,7 @@ export function GridRows(props: {
     headers: ReadonlyArray<TableHeader>;
     headerIndex: () => ReadonlyMap<string, number>;
     allTables: ReadonlyArray<InstanceTable>;
-    onDeleteRow: (row: TableRow) => void;
+    onDeleteRow?: (row: TableRow) => void;
 }) {
     return (
         <tbody>
@@ -45,20 +45,22 @@ export function GridRows(props: {
                             )}
                         </Index>
                         <td class={styles.deleteCell} aria-colindex={props.headers.length + 2}>
-                            <button
-                                type="button"
-                                class={styles.deleteRow}
-                                title="Delete row"
-                                aria-label="Delete row"
-                                tabindex={-1}
-                                // Clicking must not move focus out of the grid: the
-                                // selection and any open editor are left alone until
-                                // the row is actually removed.
-                                onMouseDown={(evt) => evt.preventDefault()}
-                                onClick={() => props.onDeleteRow(row())}
-                            >
-                                ×
-                            </button>
+                            <Show when={props.onDeleteRow}>
+                                <button
+                                    type="button"
+                                    class={styles.deleteRow}
+                                    title="Delete row"
+                                    aria-label="Delete row"
+                                    tabindex={-1}
+                                    // Clicking must not move focus out of the grid: the
+                                    // selection and any open editor are left alone until
+                                    // the row is actually removed.
+                                    onMouseDown={(evt) => evt.preventDefault()}
+                                    onClick={() => props.onDeleteRow?.(row())}
+                                >
+                                    ×
+                                </button>
+                            </Show>
                         </td>
                     </tr>
                 )}
