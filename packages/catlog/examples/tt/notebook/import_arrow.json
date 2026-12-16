@@ -1,0 +1,27 @@
+{
+    "name": "Import arrow",
+    "notebook": {
+        "cellContents": {
+            "00000000-0000-4000-8000-000000000011": {
+                "tag": "formal",
+                "id": "00000000-0000-4000-8000-000000000011",
+                "content": {
+                    "tag": "instantiation",
+                    "id": "00000000-0000-4000-8000-000000000001",
+                    "name": "Arrow",
+                    "model": {
+                        "_id": "morphism_before_codomain",
+                        "_version": null,
+                        "_server": "",
+                        "type": "instantiation"
+                    },
+                    "specializations": []
+                }
+            }
+        },
+        "cellOrder": ["00000000-0000-4000-8000-000000000011"]
+    },
+    "theory": "simple-schema",
+    "type": "model",
+    "version": "2"
+}

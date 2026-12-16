@@ -1,0 +1,37 @@
+{
+    "name": "Specialize Arrow.A as X",
+    "notebook": {
+        "cellContents": {
+            "00000000-0000-4000-8000-000000000012": {
+                "tag": "formal",
+                "id": "00000000-0000-4000-8000-000000000012",
+                "content": {
+                    "tag": "object",
+                    "id": "00000000-0000-4000-8000-000000000002",
+                    "name": "X",
+                    "obType": { "tag": "Basic", "content": "Entity" }
+                }
+            },
+            "00000000-0000-4000-8000-000000000013": {
+                "tag": "formal",
+                "id": "00000000-0000-4000-8000-000000000013",
+                "content": {
+                    "tag": "instantiation",
+                    "id": "00000000-0000-4000-8000-000000000003",
+                    "name": "Nested",
+                    "model": { "_id": "import_arrow", "_version": null, "_server": "", "type": "instantiation" },
+                    "specializations": [
+                        {
+                            "id": "00000000-0000-4000-8000-000000000001.019c008e-5651-721a-a44f-fde164b3f2f6",
+                            "ob": { "tag": "Basic", "content": "00000000-0000-4000-8000-000000000002" }
+                        }
+                    ]
+                }
+            }
+        },
+        "cellOrder": ["00000000-0000-4000-8000-000000000012", "00000000-0000-4000-8000-000000000013"]
+    },
+    "theory": "simple-schema",
+    "type": "model",
+    "version": "2"
+}
