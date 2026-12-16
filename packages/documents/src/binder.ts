@@ -4,9 +4,13 @@ import {
     Model,
 } from "catcolab-document-methods";
 import type { Document } from "catcolab-document-types";
-import type { DocumentRef, DocumentStore } from "./document-store";
-import { createInMemoryStore } from "./document-store";
-import type { DocumentChange } from "./document-store";
+import {
+    createInMemoryStore,
+    toStableRef,
+    type DocumentChange,
+    type DocumentRef,
+    type DocumentStore,
+} from "./document-store";
 import { getBoundHandle } from "./document/handle_registry";
 import { parseInstanceData } from "./instance/data";
 import { instanceFromStore, type Instance } from "./instance/document";
@@ -167,11 +171,7 @@ function binderFromStore<Handle, Version>(
             }
 
             const schemaRef = store.getDocumentRef(handleOf(schema));
-            const document = InstanceMethods.newInstanceDocument({
-                _id: schemaRef.id,
-                _version: schemaRef.version,
-                _server: schemaRef.server ?? "",
-            });
+            const document = InstanceMethods.newInstanceDocument(toStableRef(schemaRef));
             document.name = options.title;
 
             const handle = await store.createHandle(document);
@@ -187,11 +187,7 @@ function binderFromStore<Handle, Version>(
         ) {
             const attachmentRef = store.getDocumentRef(handleOf(attachment));
             const document = LLMConversationMethods.newLLMConversationDocument(
-                {
-                    _id: attachmentRef.id,
-                    _version: attachmentRef.version,
-                    _server: attachmentRef.server ?? "",
-                },
+                toStableRef(attachmentRef),
                 llmModel,
             );
             document.name = options.title;

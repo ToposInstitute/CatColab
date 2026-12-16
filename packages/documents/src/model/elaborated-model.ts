@@ -10,6 +10,7 @@ import {
     type MorphismTypesOf,
     type ObjectType,
     type ObjectTypesOf,
+    type InstantiationType,
     type RichTextType,
     type Shape,
 } from "../shape";
@@ -18,26 +19,23 @@ import { morphismTypesEqual, objectTypesEqual } from "./equality";
 
 /** An object judgment of an elaborated model. Mirrors [`ObjectCell`], minus
 mutation */
-export interface ObjectJudgment<O extends ObjectType> {
+export type ObjectJudgment<O extends ObjectType> = {
     readonly kind: "object";
     readonly id: string;
     readonly type: O;
     readonly label: QualifiedLabel;
-}
+};
 
 /** A morphism judgment of an elaborated model. Mirrors [`MorphismCell`], minus
 mutation display string. */
-export interface MorphismJudgment<
-    out S extends Shape,
-    M extends MorphismType = MorphismTypesOf<S>,
-> {
+export type MorphismJudgment<out S extends Shape, M extends MorphismType = MorphismTypesOf<S>> = {
     readonly kind: "morphism";
     readonly id: string;
     readonly type: M;
     readonly label: QualifiedLabel;
     readonly from: EndpointData<ObjectJudgment<ObjectTypesOf<S>>> | MorphismJudgment<S> | null;
     readonly to: EndpointData<ObjectJudgment<ObjectTypesOf<S>>> | MorphismJudgment<S> | null;
-}
+};
 
 /** A judgment of an elaborated model.*/
 /** One side of an elaborated equation: the identity on an object, or a
@@ -51,13 +49,13 @@ export type EquationJudgmentSide<S extends Shape = Shape> =
 
 /** An equation judgment of an elaborated model. Mirrors [`EquationCell`], minus
 mutation. */
-export interface EquationJudgment<S extends Shape = Shape> {
+export type EquationJudgment<S extends Shape = Shape> = {
     readonly kind: "path-equation";
     readonly id: string;
     readonly label: QualifiedLabel;
     readonly lhs: EquationJudgmentSide<S>;
     readonly rhs: EquationJudgmentSide<S>;
-}
+};
 
 /** A judgment of an elaborated model.*/
 export type JudgmentOf<S extends Shape = Shape> =
@@ -74,8 +72,10 @@ export interface ElaboratedModel<out S extends Shape = Shape> {
 
     /** Judgments of the given cell type or shape, in presentation order.
 
-    Filtering by a specific cell type narrows the result accordingly. */
-    judgmentsOf(type: RichTextType): ReadonlyArray<never>;
+    Filtering by a specific cell type narrows the result accordingly.
+    Rich text is ignored and instantiations expand into judgments of other types,
+    so filtering by either returns an empty array. */
+    judgmentsOf(type: RichTextType | InstantiationType): ReadonlyArray<never>;
     judgmentsOf(type: ObjectType): ReadonlyArray<ObjectJudgment<ObjectTypesOf<S>>>;
     judgmentsOf(type: MorphismType): ReadonlyArray<MorphismJudgment<S>>;
     judgmentsOf(type: EquationType): ReadonlyArray<EquationJudgment<S>>;
@@ -234,7 +234,9 @@ function judgmentMatchesFilter<S extends Shape>(
 ): boolean {
     if (isCellType(filter)) {
         switch (filter.kind) {
+            case "instantiation":
             case "rich-text":
+                // Elaboration expands instantiations and ignores rich text.
                 return false;
             case "object":
                 return (

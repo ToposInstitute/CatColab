@@ -1,19 +1,63 @@
-import type { Document, Link } from "catcolab-document-types";
+import type { Document, Link, LinkType, StableRef } from "catcolab-document-types";
+import { getBoundHandle } from "../document/handle_registry";
 import type { MetaDocument } from "../meta_document";
 import type { Result } from "../result";
+import type { SupportedDocument } from "../supported-document";
 import type { DeepReadonly } from "../util/deep-readonly";
 
-export interface DocumentRef {
+export type DocumentRef = {
     id: string;
     version: string | null;
     server?: string;
+};
+
+export function documentRefsEqual(left: DocumentRef, right: DocumentRef): boolean {
+    return (
+        left.id === right.id &&
+        left.version === right.version &&
+        (left.server ?? "") === (right.server ?? "")
+    );
+}
+
+export function toStableRef(ref: DocumentRef): StableRef {
+    return { _id: ref.id, _version: ref.version, _server: ref.server ?? "" };
+}
+
+export function fromStableRef(ref: StableRef): DocumentRef {
+    const result: DocumentRef = { id: ref._id, version: ref._version };
+    if (ref._server) {
+        result.server = ref._server;
+    }
+    return result;
+}
+
+export function documentLink<Handle>(
+    store: DocumentStore<Handle>,
+    document: SupportedDocument,
+    type: LinkType,
+): Link {
+    const ref = store.getDocumentRef(getBoundHandle(store, document));
+    return { ...toStableRef(ref), type };
 }
 
 /** The links a document has to other documents. */
-export function documentLinks(document: Document): Link[] {
+export function documentLinks(document: DeepReadonly<Document>): Link[] {
     switch (document.type) {
-        case "model":
-            return [];
+        case "model": {
+            const links: Link[] = [];
+            const { cellOrder, cellContents } = document.notebook;
+            for (const id of cellOrder) {
+                const cell = cellContents[id];
+                if (
+                    cell?.tag === "formal" &&
+                    cell.content.tag === "instantiation" &&
+                    cell.content.model
+                ) {
+                    links.push(cell.content.model);
+                }
+            }
+            return links;
+        }
         case "diagram":
             return [document.diagramIn];
         case "instance":

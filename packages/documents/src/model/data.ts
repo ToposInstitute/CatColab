@@ -1,5 +1,12 @@
-import type { Ob, Mor, ObType, MorType, RichTextContent } from "catcolab-document-types";
-import type { DocumentStore } from "../document-store";
+import type {
+    Ob,
+    Mor,
+    ObType,
+    MorType,
+    RichTextContent,
+    SpecializeModel,
+} from "catcolab-document-types";
+import { fromStableRef, type DocumentRef, type DocumentStore } from "../document-store";
 import {
     type StructuralIssue,
     type StructurallyValid,
@@ -23,22 +30,30 @@ import type { ModelDocument } from "./document";
 import { resolveEndpointDataFromOb, type EndpointData } from "./endpoint";
 import { parseModelNotebookStructure } from "./parse-structure";
 
-export interface RichTextCellData {
+export type RichTextCellData = {
     readonly kind: "rich-text";
     readonly id: string;
     readonly content: RichTextContent | undefined;
-}
+};
 
-export interface ObjectCellData<O extends ObjectType = ObjectType> {
+export type InstantiationCellData = {
+    readonly kind: "instantiation";
+    readonly id: string;
+    readonly label: string | undefined;
+    readonly model: Readonly<DocumentRef> | null;
+    readonly specializations: DeepReadonly<SpecializeModel[]>;
+};
+
+export type ObjectCellData<O extends ObjectType = ObjectType> = {
     /** ID of the stored judgment, distinct from the notebook cell ID. */
     readonly generatorId: string;
     readonly kind: "object";
     readonly id: string;
     readonly type: O;
     readonly label: string | undefined;
-}
+};
 
-export interface MorphismCellData<M extends MorphismType = MorphismType> {
+export type MorphismCellData<M extends MorphismType = MorphismType> = {
     /** ID of the stored judgment, distinct from the notebook cell ID. */
     readonly generatorId: string;
     readonly kind: "morphism";
@@ -47,7 +62,7 @@ export interface MorphismCellData<M extends MorphismType = MorphismType> {
     readonly label: string | undefined;
     readonly from: EndpointData<ObjectCellData> | MorphismCellData | null | undefined;
     readonly to: EndpointData<ObjectCellData> | MorphismCellData | null | undefined;
-}
+};
 
 type MatchingMorphismTypes<M, T> = M extends MorphismType
     ? M["morType"] extends T
@@ -73,7 +88,7 @@ export type MorphismEndpointCellData<
 
 export type EquationSideData = ObjectCellData | ReadonlyArray<MorphismCellData | null>;
 
-export interface EquationCellData {
+export type EquationCellData = {
     /** ID of the stored judgment, distinct from the notebook cell ID. */
     readonly generatorId: string;
     readonly kind: "path-equation";
@@ -81,17 +96,22 @@ export interface EquationCellData {
     readonly label: string | undefined;
     readonly lhs: EquationSideData;
     readonly rhs: EquationSideData;
-}
+};
 
-export type CellData = RichTextCellData | ObjectCellData | MorphismCellData | EquationCellData;
+export type CellData =
+    | RichTextCellData
+    | InstantiationCellData
+    | ObjectCellData
+    | MorphismCellData
+    | EquationCellData;
 
 /** Notebook data: metadata and every cell, in order. */
-export interface ModelNotebookData {
+export type ModelNotebookData = {
     readonly type: "model";
     readonly name: string;
     readonly theory: string;
     readonly cells: readonly CellData[];
-}
+};
 
 type NotebookParseResult = Result<WithIssues<ModelNotebookData>, ReadonlyArray<StructuralIssue>>;
 
@@ -119,6 +139,8 @@ export function parseNotebookData(snapshot: DeepReadonly<object>): NotebookParse
 
 export function shapeHasCell(shape: Shape, cell: CellData): boolean {
     switch (cell.kind) {
+        case "instantiation":
+            return true;
         case "rich-text":
             return Object.values(shape.informal ?? {}).some((type) => type.kind === "rich-text");
         case "object":
@@ -266,8 +288,13 @@ function buildNotebookData(document: StructurallyValid<ModelDocument>): ModelNot
                     rhs: decodeEquationSide(decl.rhs),
                 };
             case "instantiation":
-                // TODO: instantiation cells
-                return undefined;
+                return {
+                    kind: "instantiation",
+                    id,
+                    label,
+                    model: decl.model && fromStableRef(decl.model),
+                    specializations: decl.specializations,
+                };
             default:
                 assertExhaustive(decl["tag"]);
         }

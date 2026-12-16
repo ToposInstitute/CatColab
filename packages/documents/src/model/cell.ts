@@ -9,6 +9,7 @@ import type { CellRef } from "./update";
 /** Runtime names for the discriminants on notebook cells. */
 export const CellKind = {
     RichText: "rich-text",
+    Instantiation: "instantiation",
     Object: "object",
     Morphism: "morphism",
     PathEquation: "path-equation",

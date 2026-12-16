@@ -1,11 +1,12 @@
 import { Attr, AttrType, Entity, Mapping, SimpleSchema } from "catcolab-logics/simple-schema";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import {
     atomicTypeOfAttributeType,
     createBinder,
     createInMemoryStore,
     defineShape,
+    Instantiation,
     type Result,
 } from "catcolab-documents";
 
@@ -216,6 +217,43 @@ describe("instance schema validation", () => {
         unsubscribeChanges();
         unsubscribeValidation();
     });
+
+    async function watchSchemaImports() {
+        const store = createInMemoryStore();
+        const subscribe = vi.spyOn(store, "subscribe");
+        const binder = createBinder(store);
+        const schema = await binder.createNotebook(SimpleSchema, { title: "Schema" });
+        const middle = await binder.createNotebook(SimpleSchema, { title: "Middle" });
+        const first = await binder.createNotebook(SimpleSchema, { title: "First" });
+        const second = await binder.createNotebook(SimpleSchema, { title: "Second" });
+        const firstHandle = expectOk(await store.getHandle(first.ref));
+        const secondHandle = expectOk(await store.getHandle(second.ref));
+        const link = middle.add(Instantiation, { label: "Inner", model: first });
+        schema.add(Instantiation, { label: "Outer", model: middle });
+        const instance = expectOk(await binder.createInstance(schema, { title: "Instance" }));
+        const changed = vi.fn<() => void>();
+        const stop = instance.onChange(changed);
+
+        function subscriptions() {
+            return subscribe.mock.calls;
+        }
+
+        await expect.poll(subscriptions).toContainEqual([firstHandle, expect.any(Function)]);
+        expect(changed).not.toHaveBeenCalled();
+        middle.update(link, { model: second });
+        expect(changed).toHaveBeenCalledTimes(1);
+        await expect.poll(subscriptions).toContainEqual([secondHandle, expect.any(Function)]);
+
+        first.update({ title: "No longer imported" });
+        expect(changed).toHaveBeenCalledTimes(1);
+        second.update({ title: "Still imported" });
+        expect(changed).toHaveBeenCalledTimes(2);
+        stop();
+        schema.update({ title: "Unsubscribed" });
+        expect(changed).toHaveBeenCalledTimes(2);
+    }
+
+    test("instance onChange follows retargeted transitive schema imports", watchSchemaImports);
 
     test("validation callbacks track schema and instance changes", async () => {
         const store = createInMemoryStore();

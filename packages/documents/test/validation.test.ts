@@ -122,7 +122,7 @@ describe("onValidate", { timeout: 20000 }, () => {
     });
 });
 
-describe.skip("validation issues", () => {
+describe("validation issues", () => {
     test("an ill-formed notebook reports issues", async () => {
         const binder = createBinder();
 

@@ -1,16 +1,18 @@
 import type { FormalCell, ModelDocument } from "catcolab-document-methods";
-import type { ModelJudgment, Notebook } from "catcolab-document-types";
+import type { Document, ModelJudgment, Notebook } from "catcolab-document-types";
 import type {
     DblModel,
+    DblModelMap,
     DblTheory,
     InvalidDblModel,
     InvalidModelEqn,
     ModelPresentation,
 } from "catlog-wasm";
-import type { DocumentStore } from "../document-store";
-import type { Issue } from "../result";
+import { documentRefsEqual, type DocumentRef, type DocumentStore } from "../document-store";
+import type { Issue, Result } from "../result";
 import { findMorphismType, type Shape } from "../shape";
 import type { DeepReadonly } from "../util/deep-readonly";
+import { getModelDependencySnapshotsFromRef } from "./dependencies";
 import { elaboratedModelFromPresentation, type ModelValidation } from "./elaborated-model";
 import { getMorphismEndpoints, validateEndpoint } from "./endpoint";
 
@@ -160,53 +162,99 @@ function invalidModelIssue(
     }
 }
 
-/** The outcome of elaborating and then validating a model document.
-
-Elaboration and validation are separate steps: even an invalid model has a
-presentation, so `presentation` is absent only when elaboration itself fails. */
-interface ModelValidationState {
-    /** Presentation of the elaborated model; absent if elaboration failed. */
+/** The outcome of elaborating and then validating a model document. */
+type ModelValidationState = {
+    /** Presentation of the root model when elaboration succeeds, even if validation fails. */
     readonly presentation?: ModelPresentation;
     /** Validation issues; empty when the document is valid. */
     readonly issues: ReadonlyArray<Issue>;
-}
+};
 
-/** Elaborate and validate a model document against its core theory. Total:
-elaboration and validation failures are values. */
-export async function validateModelDocument(
+/** Elaborate and validate one document. The caller frees the model if returned. */
+async function validateModelDocument(
     document: DeepReadonly<ModelDocument>,
     theory: DblTheory,
     refId: string,
-): Promise<ModelValidationState> {
-    const { DblModelMap, elaborateModel } = await import("catlog-wasm");
-    const instantiatedModels = new DblModelMap();
-    let model: DblModel;
+    instantiatedModels: DblModelMap,
+): Promise<{ model?: DblModel; issues: Issue[] }> {
+    let model: DblModel | undefined;
     try {
-        model = elaborateModel(
-            // The WASM binding deserializes this value without mutating it.
-            document.notebook as Notebook<ModelJudgment>,
-            instantiatedModels,
-            theory,
-            refId,
-        );
-    } catch (error) {
-        return {
-            issues: [{ message: `Failed to elaborate model: ${String(error)}` }],
-        };
-    } finally {
-        instantiatedModels.free();
-    }
-
-    try {
-        const presentation = model.presentation();
+        const { elaborateModel } = await import("catlog-wasm");
+        // The WASM binding deserializes this value without mutating it.
+        const notebook = document.notebook as Notebook<ModelJudgment>;
+        model = elaborateModel(notebook, instantiatedModels, theory, refId);
         const validation = model.validate();
-        const issues =
-            validation.tag === "Err"
-                ? validation.content.map((error) => invalidModelIssue(document.notebook, error))
-                : [];
-        return { presentation, issues };
+        const issues: Issue[] = [];
+        if (validation.tag === "Err") {
+            for (const error of validation.content) {
+                issues.push(invalidModelIssue(notebook, error));
+            }
+        }
+        return { model, issues };
+    } catch (error) {
+        model?.free();
+        return { issues: [{ message: `Failed to elaborate model: ${String(error)}` }] };
+    }
+}
+
+/** Elaborate in dependency order. Only the root needs a presentation. */
+async function validateModels(
+    documents: readonly {
+        readonly ref: DocumentRef;
+        readonly document: DeepReadonly<ModelDocument>;
+    }[],
+    shape: Shape,
+    theory: DblTheory,
+): Promise<ModelValidationState> {
+    const { DblModelMap } = await import("catlog-wasm");
+    const instantiated = new DblModelMap();
+    const issues: Issue[] = [];
+    try {
+        for (const [index, { ref, document }] of documents.entries()) {
+            const isRoot = index === documents.length - 1;
+            if (!isRoot && shape.theory && document.theory !== shape.theory) {
+                issues.push({
+                    message: `Cannot instantiate "${document.name}" of theory "${document.theory}" in "${shape.theory}"`,
+                });
+                return { issues };
+            }
+            // Catlog looks up imports by `_id` alone. Supporting version and server
+            // in import lookup requires Catlog to use the full reference.
+            const refId = ref.id;
+            if (instantiated.has(refId)) {
+                issues.push({
+                    message: `Cannot elaborate references with the same document ID (${refId}) but different servers or versions`,
+                });
+                return { issues };
+            }
+            const { model, issues: modelIssues } = await validateModelDocument(
+                document,
+                theory,
+                refId,
+                instantiated,
+            );
+            try {
+                if (isRoot) {
+                    issues.push(...endpointShapeIssues(document, shape), ...modelIssues);
+                } else {
+                    for (const { message } of modelIssues) {
+                        issues.push({ message: `In "${document.name}": ${message}` });
+                    }
+                }
+                if (!model) {
+                    return { issues };
+                }
+                if (isRoot) {
+                    return { presentation: model.presentation(), issues };
+                }
+                instantiated.set(refId, model);
+            } finally {
+                model?.free();
+            }
+        }
+        throw new Error("Missing root model");
     } finally {
-        model.free();
+        instantiated.free();
     }
 }
 
@@ -216,46 +264,55 @@ export interface NotebookValidator<S extends Shape = Shape> {
     onValidate(callback: (result: ModelValidation<S>) => void): () => void;
 }
 
-/** Create the validation machinery for a notebook over a document store.
-
-All consumers share one code path and one source of truth: the document is
-revalidated at most once per change and the store is only subscribed while at
-least one listener is active. */
+/** Create a validator for a notebook and its transitive instantiation dependencies.
+ *
+ * Callers and listeners share one run. If a watched document changes during
+ * validation, retry before delivering the result. Watch changes while a run
+ * is pending or at least one validation listener is subscribed.
+ */
 export function createNotebookValidator<Handle, S extends Shape>(
     shape: S,
     store: DocumentStore<Handle>,
     handle: Handle,
+    onChange: (callback: () => void) => () => void,
 ): NotebookValidator<S> {
     let coreTheory: Promise<DblTheory> | undefined;
 
-    /** Elaborate and validate the current document. */
     async function elaborateAndValidate(): Promise<ModelValidationState> {
         if (!shape.getCoreTheory) {
-            let shapeName = "unnamed";
-            if (shape.theory) {
-                shapeName = shape.theory;
-            }
+            const shapeName = shape.theory ?? "unnamed";
             return {
                 issues: [{ message: `Shape \`${shapeName}\` has no core theory` }],
             };
         }
+        let theory: DblTheory;
         try {
-            if (!coreTheory) {
-                coreTheory = shape.getCoreTheory();
-            }
-            const theory = await coreTheory;
-            const document = store.getDocumentSnapshot(handle) as DeepReadonly<ModelDocument>;
-            const state = await validateModelDocument(
-                document,
-                theory,
-                store.getDocumentRef(handle).id,
-            );
-            return { ...state, issues: [...endpointShapeIssues(document, shape), ...state.issues] };
+            coreTheory ??= shape.getCoreTheory();
+            theory = await coreTheory;
         } catch (error) {
             return {
                 issues: [{ message: `Failed to load core theory: ${String(error)}` }],
             };
         }
+
+        const root = store.getDocumentRef(handle);
+
+        async function loadDocument(ref: DocumentRef): Promise<Result<DeepReadonly<Document>>> {
+            if (documentRefsEqual(ref, root)) {
+                return { tag: "Ok", content: store.getDocumentSnapshot(handle) };
+            }
+            const result = await store.getHandle(ref);
+            if (result.tag === "Err") {
+                return result;
+            }
+            return { tag: "Ok", content: store.getDocumentSnapshot(result.content) };
+        }
+
+        const { documents, issues } = await getModelDependencySnapshotsFromRef(root, loadDocument);
+        if (issues.length > 0) {
+            return { issues };
+        }
+        return validateModels(documents, shape, theory);
     }
 
     /** Convert internal validation state into the public snapshot. */
@@ -270,25 +327,52 @@ export function createNotebookValidator<Handle, S extends Shape>(
     }
 
     const validationStateListeners = new Set<(state: ModelValidationState) => void>();
-    let unsubscribeValidationSource: (() => void) | undefined;
-    let revalidationCounter = 0;
+    let unsubscribeChanges: (() => void) | undefined;
+    let pending: Promise<ModelValidationState> | undefined;
+    let dirty = false;
 
-    function publishValidationState(state: ModelValidationState): void {
-        for (const listener of validationStateListeners) {
-            listener(state);
+    function stopWatchingIfIdle(): void {
+        if (pending === undefined && validationStateListeners.size === 0) {
+            unsubscribeChanges?.();
+            unsubscribeChanges = undefined;
         }
     }
 
-    /** Revalidate the document and publish the outcome to listeners. When
-    revalidations overlap, only the latest-started one publishes, so listeners
-    never observe stale state; every caller still receives its own outcome. */
-    async function revalidate(): Promise<ModelValidationState> {
-        const ticket = ++revalidationCounter;
-        const state = await elaborateAndValidate();
-        if (ticket === revalidationCounter) {
-            publishValidationState(state);
+    function invalidate(): void {
+        dirty = true;
+        void revalidate();
+    }
+
+    function revalidate(): Promise<ModelValidationState> {
+        pending ??= Promise.resolve().then(validateUntilCurrent);
+        return pending;
+    }
+
+    async function validateUntilCurrent(): Promise<ModelValidationState> {
+        try {
+            let state: ModelValidationState;
+            do {
+                dirty = false;
+                try {
+                    unsubscribeChanges ??= onChange(invalidate);
+                    state = await elaborateAndValidate();
+                } catch (error) {
+                    state = {
+                        issues: [{ message: `Failed to elaborate model: ${String(error)}` }],
+                    };
+                }
+                for (const listener of validationStateListeners) {
+                    if (dirty) {
+                        break;
+                    }
+                    listener(state);
+                }
+            } while (dirty);
+            return state;
+        } finally {
+            pending = undefined;
+            stopWatchingIfIdle();
         }
-        return state;
     }
 
     /** Subscribe to validation state, revalidating on every document change.
@@ -297,21 +381,11 @@ export function createNotebookValidator<Handle, S extends Shape>(
         listener: (state: ModelValidationState) => void,
     ): () => void {
         validationStateListeners.add(listener);
-        if (unsubscribeValidationSource === undefined) {
-            unsubscribeValidationSource = store.subscribe(handle, () => {
-                void revalidate();
-            });
-        }
         void revalidate();
 
-        return () => {
-            if (!validationStateListeners.delete(listener)) {
-                return;
-            }
-            if (validationStateListeners.size === 0) {
-                unsubscribeValidationSource?.();
-                unsubscribeValidationSource = undefined;
-            }
+        return function unsubscribe(): void {
+            validationStateListeners.delete(listener);
+            stopWatchingIfIdle();
         };
     }
 

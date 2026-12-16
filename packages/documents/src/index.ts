@@ -52,6 +52,7 @@ export type {
     CellPatchOf,
     CellRef,
     EquationCellPatch,
+    InstantiationCellPatch,
     MorphismCellPatch,
     ObjectCellPatch,
     RichTextCellPatch,
@@ -61,6 +62,7 @@ export type {
     CellData as NotebookCell,
     EquationCellData,
     EquationSideData,
+    InstantiationCellData,
     MorphismCellData,
     ModelNotebookData,
     ObjectCellData,
@@ -86,6 +88,7 @@ export {
     defineShape,
     findObjectType,
     findMorphismType,
+    Instantiation,
     PathEquation,
     RichText,
 } from "./shape";
