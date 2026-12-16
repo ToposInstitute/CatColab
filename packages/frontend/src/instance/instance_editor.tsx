@@ -78,6 +78,7 @@ export function InstanceEditor(props: {
                                     <TableEditor
                                         table={table()}
                                         allTables={tables()}
+                                        readOnly={props.instance.access !== "writable"}
                                         issues={issuesForTable(table().id)}
                                         focus={focus.childFocus(table().id)}
                                         onHide={() => tableList.hide(props.refId, table().id)}

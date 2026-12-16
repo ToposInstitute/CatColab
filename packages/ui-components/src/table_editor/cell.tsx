@@ -1,5 +1,5 @@
 import ChevronDownIcon from "lucide-solid/icons/chevron-down";
-import { Match, Switch } from "solid-js";
+import { Match, Show, Switch } from "solid-js";
 
 import type { FieldValue, InstanceTable, TableHeader } from "catcolab-documents";
 import { fieldText } from "./display";
@@ -21,6 +21,7 @@ export function Cell(props: {
             <Match when={props.header.type.tag === "Bool"}>
                 <input
                     type="checkbox"
+                    disabled={!props.onToggle}
                     class={styles.checkbox}
                     checked={props.field?.tag === "Bool" && props.field.content.value}
                     tabindex={-1}
@@ -36,22 +37,24 @@ export function Cell(props: {
             <Match when={props.header.type.tag === "RowRef"}>
                 <span class={styles.rowRefContent}>
                     <span class={styles.cellText}>{text()}</span>
-                    <button
-                        type="button"
-                        class={styles.rowRefIndicator}
-                        aria-label="Choose a value"
-                        tabindex={-1}
-                        onMouseDown={(evt) => {
-                            evt.preventDefault();
-                            evt.stopPropagation();
-                        }}
-                        onClick={(evt) => {
-                            evt.stopPropagation();
-                            props.onOpenRowRef?.();
-                        }}
-                    >
-                        <ChevronDownIcon size={14} aria-hidden="true" />
-                    </button>
+                    <Show when={props.onOpenRowRef}>
+                        <button
+                            type="button"
+                            class={styles.rowRefIndicator}
+                            aria-label="Choose a value"
+                            tabindex={-1}
+                            onMouseDown={(evt) => {
+                                evt.preventDefault();
+                                evt.stopPropagation();
+                            }}
+                            onClick={(evt) => {
+                                evt.stopPropagation();
+                                props.onOpenRowRef?.();
+                            }}
+                        >
+                            <ChevronDownIcon size={14} aria-hidden="true" />
+                        </button>
+                    </Show>
                 </span>
             </Match>
             <Match when={true}>

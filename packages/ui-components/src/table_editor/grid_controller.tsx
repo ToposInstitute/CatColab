@@ -47,6 +47,7 @@ type PendingSelection = {
 };
 
 type GridControllerProps = {
+    readOnly: () => boolean;
     focus: FocusHandle;
     table: Accessor<InstanceTable>;
     allTables: Accessor<ReadonlyArray<InstanceTable>>;
@@ -181,6 +182,9 @@ function createGridController(props: GridControllerProps) {
     callback contract leaves this ambiguous.
      */
     const addRow = (headerId?: string | null) => {
+        if (props.readOnly()) {
+            return;
+        }
         setPendingSelection({
             rows: new Set(props.table().rows.map((row) => row.id)),
             headerId: headerId === undefined ? (props.table().headers[0]?.id ?? null) : headerId,
@@ -229,6 +233,9 @@ function createGridController(props: GridControllerProps) {
     }
 
     const startEdit = (key: CellKey, text?: string) => {
+        if (props.readOnly()) {
+            return;
+        }
         const cell = findCell(key);
         if (!cell || (cell.header !== null && !isEditableCell(cell.header))) {
             return;
@@ -287,6 +294,10 @@ function createGridController(props: GridControllerProps) {
             return;
         }
         const key = makeCellKey(state.headerId, state.rowId);
+        if (props.readOnly()) {
+            finishEdit(key);
+            return;
+        }
         const cell = findCell(key);
         if (cell?.header === null) {
             props.onSetRowLabel(cell.row, state.text);
@@ -319,6 +330,9 @@ function createGridController(props: GridControllerProps) {
     };
 
     const toggleBool = (key: CellKey) => {
+        if (props.readOnly()) {
+            return;
+        }
         const cell = findCell(key);
         if (!cell || cell.header?.type.tag !== "Bool") {
             return;
@@ -336,7 +350,7 @@ function createGridController(props: GridControllerProps) {
             return;
         }
         const cell = findCell(key);
-        if (cell?.header) {
+        if (!props.readOnly() && cell?.header) {
             props.onSetField(cell.row, cell.header, target);
         }
         finishEdit(key);
@@ -355,6 +369,9 @@ function createGridController(props: GridControllerProps) {
     };
 
     function onCellKey(evt: KeyboardEvent, key: CellKey): boolean {
+        if (props.readOnly()) {
+            return false;
+        }
         const cell = findCell(key);
         if (!cell || (cell.header !== null && !isEditableCell(cell.header))) {
             return false;
@@ -385,7 +402,7 @@ function createGridController(props: GridControllerProps) {
             return;
         }
         const key = makeCellKey(state.headerId, state.rowId);
-        if (!findCell(key)) {
+        if (props.readOnly() || !findCell(key)) {
             setEdit(null);
         } else if (activeKey() !== key) {
             // Logical transfers can also originate outside this controller.
@@ -394,6 +411,7 @@ function createGridController(props: GridControllerProps) {
     });
 
     return {
+        readOnly: () => props.readOnly(),
         activeKey,
         cellId,
         setGridElement,

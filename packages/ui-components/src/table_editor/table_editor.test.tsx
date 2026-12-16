@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
 import { userEvent, waitFor, within } from "storybook/test";
-import { test, expect } from "vitest";
+import { test, expect, vi } from "vitest";
 
 import type { LiteralValue } from "catcolab-documents";
 import { mount } from "../test/mount";
@@ -172,6 +172,47 @@ test("HideTable", async () => {
     await waitFor(() => expect(canvas.getAllByRole("grid")).toHaveLength(1));
     expect(canvas.queryByText("Team")).not.toBeInTheDocument();
     expect(canvas.getByText("Person")).toBeInTheDocument();
+});
+
+test("Read-only tables allow navigation but not edits", async () => {
+    const mutate = vi.fn<() => void>();
+    const table = toInstanceTable(personSpec);
+    const canvas = within(
+        mount(() => {
+            const focus = useChildFocus<"table">(rootFocus);
+            return (
+                <TableEditor
+                    table={table}
+                    allTables={[table, toInstanceTable(teamSpec)]}
+                    focus={focus.childFocus("table")}
+                    readOnly
+                    onSetField={mutate}
+                    onSetRowLabel={mutate}
+                    onAddRow={mutate}
+                    onDeleteRow={mutate}
+                />
+            );
+        }),
+    );
+    expect(canvas.getByRole("grid")).toHaveAttribute("aria-readonly", "true");
+    expect(canvas.queryByRole("button", { name: "+ Row" })).not.toBeInTheDocument();
+    expect(canvas.queryByRole("button", { name: "Delete row" })).not.toBeInTheDocument();
+    expect(canvas.queryByRole("button", { name: "Choose a value" })).not.toBeInTheDocument();
+
+    const cell = canvas.getByText("Alice").closest<HTMLElement>('[role="gridcell"]')!;
+    await userEvent.dblClick(cell);
+    await userEvent.keyboard("{Enter}{F2}{Delete}z");
+    expect(canvas.queryByRole("textbox")).not.toBeInTheDocument();
+    await expectActiveCell(cell);
+    await userEvent.keyboard("{ArrowRight}");
+    await expectActiveCell(cell.nextElementSibling as HTMLElement);
+
+    const checkbox = canvas.getAllByRole("checkbox")[0]!;
+    expect(checkbox).toBeDisabled();
+    await userEvent.dblClick(checkbox.closest<HTMLElement>('[role="gridcell"]')!);
+    await userEvent.keyboard(" ");
+    expect(checkbox).toBeChecked();
+    expect(mutate).not.toHaveBeenCalled();
 });
 
 test("DoubleClickBooleanCell", async () => {

@@ -26,6 +26,7 @@ export type TableEditorProps = {
     issues?: ReadonlyArray<TableIssue>;
 
     class?: string;
+    readOnly?: boolean;
 
     /** Focus state used to compose this editor into a larger focus tree. */
     focus: FocusHandle;
@@ -70,10 +71,11 @@ export function TableEditor(props: TableEditorProps) {
             <TitleBar
                 table={props.table}
                 onHide={props.onHide}
-                onDeleteOrphanedTable={props.onDeleteOrphanedTable}
+                onDeleteOrphanedTable={props.readOnly ? undefined : props.onDeleteOrphanedTable}
             />
             <TableGrid
                 focus={props.focus}
+                readOnly={props.readOnly}
                 table={props.table}
                 allTables={props.allTables}
                 onSetField={props.onSetField}
