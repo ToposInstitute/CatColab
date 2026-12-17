@@ -10,9 +10,36 @@ import type {
 import type { DocumentStore } from "../document-store";
 import type { Issue } from "../result";
 import { findMorphismType, type Shape } from "../shape";
+import { assertExhaustive } from "../util/assert_exhaustive";
 import type { DeepReadonly } from "../util/deep-readonly";
 import { elaboratedModelFromPresentation, type ModelValidation } from "./elaborated-model";
-import { getMorphismEndpoints, validateEndpoint } from "./endpoint";
+import { getMorphismEndpoints, validateEndpoint, type EndpointMismatch } from "./endpoint";
+
+function expectedEndpoint(mismatch: EndpointMismatch): string {
+    switch (mismatch.kind) {
+        case "single-object":
+            return "a single object";
+        case "tabulated-morphism":
+            return "a tabulated morphism";
+        case "list": {
+            const { endpoint } = mismatch;
+            let typeName: string;
+            switch (endpoint.kind) {
+                case "operation-list":
+                    typeName = endpoint.apply.content;
+                    break;
+                case "object-list":
+                    typeName = String(endpoint.obType.content);
+                    break;
+                default:
+                    return assertExhaustive(endpoint);
+            }
+            return `a ${endpoint.modality} of \`${typeName}\` containing single objects`;
+        }
+        default:
+            return assertExhaustive(mismatch);
+    }
+}
 
 function endpointShapeIssues(document: DeepReadonly<ModelDocument>, shape: Shape): Issue[] {
     const issues: Issue[] = [];
@@ -31,12 +58,7 @@ function endpointShapeIssues(document: DeepReadonly<ModelDocument>, shape: Shape
             const mismatch = validateEndpoint(decl[property], endpoints?.[side]);
             if (mismatch) {
                 const name = decl.name || decl.id;
-                const message =
-                    mismatch.kind === "single-object"
-                        ? `Morphism \`${name}\` has a ${side} that is not a single object`
-                        : mismatch.kind === "tabulated-morphism"
-                          ? `Morphism \`${name}\` has a ${side} that is not a tabulated morphism`
-                          : `Morphism \`${name}\` has a ${side} that is not a ${mismatch.endpoint.modality} of \`${"apply" in mismatch.endpoint ? mismatch.endpoint.apply.content : mismatch.endpoint.obType.content}\` containing single objects`;
+                const message = `Morphism \`${name}\` has a ${side} that is not ${expectedEndpoint(mismatch)}`;
                 issues.push({
                     message,
                     path: ["notebook", "cellContents", cellId, "content", property],
@@ -53,7 +75,7 @@ function formalCellForGenerator(
 ): DeepReadonly<FormalCell<ModelJudgment>> | undefined {
     for (const cellId of notebook.cellOrder) {
         const cell = notebook.cellContents[cellId];
-        if (cell?.tag === "formal" && "id" in cell.content && cell.content.id === generatorId) {
+        if (cell?.tag === "formal" && cell.content.id === generatorId) {
             return cell;
         }
     }
