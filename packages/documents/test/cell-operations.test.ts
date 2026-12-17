@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 
 // RFC-0006 "Further details on notebook editing": duplicating, re-ordering and
 // deleting cells, getting a cell by id, and subscribing to changes.
-import { createBinder, RichText } from "catcolab-documents";
+import { createBinder, createInMemoryStore, RichText } from "catcolab-documents";
 
 async function threeObjectNotebook() {
     const binder = createBinder();
@@ -85,6 +85,24 @@ describe("adding cells at an index", () => {
         notebook.add(Type, { label: "First" }, { at: -5 });
         notebook.add(Type, { label: "Last" }, { at: 99 });
         expect(names()).toBe("First, A, B, C, Last");
+    });
+});
+
+describe("rich text references", () => {
+    test("a store without rich text references yields none", async () => {
+        const { notebook } = await threeObjectNotebook();
+        const note = notebook.add(RichText, { content: "A note." });
+        expect(notebook.richTextRef(note)).toBeUndefined();
+    });
+
+    test("references come from the store, by cell id", async () => {
+        const store = createInMemoryStore();
+        const notebook = await createBinder({
+            ...store,
+            getRichTextRef: (handle, cellId) => ({ docHandle: handle, path: ["cells", cellId] }),
+        }).createNotebook(SimpleOlog, { title: "An Olog" });
+        const note = notebook.add(RichText, { content: "A note." });
+        expect(notebook.richTextRef(note)?.path).toEqual(["cells", note.id]);
     });
 });
 

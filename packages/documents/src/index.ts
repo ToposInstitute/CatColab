@@ -18,7 +18,13 @@ export type {
 } from "./meta_document";
 export { CellKind } from "./model/cell";
 export type { Binder } from "./binder";
-export type { DocumentAccess, DocumentChange, DocumentRef, DocumentStore } from "./document-store";
+export type {
+    DocumentAccess,
+    DocumentChange,
+    DocumentRef,
+    DocumentStore,
+    RichTextRef,
+} from "./document-store";
 
 export type { DeepReadonly } from "./util/deep-readonly";
 export type { Issue, PathSegment, Result } from "./result";

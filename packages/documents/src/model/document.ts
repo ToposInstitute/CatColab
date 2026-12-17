@@ -1,7 +1,7 @@
 import { Model, Nb, type ModelDocument } from "catcolab-document-methods";
 import type { ModelJudgment } from "catcolab-document-types";
 import { configureDocumentWithAccess } from "../access";
-import type { DocumentRef, DocumentStore } from "../document-store";
+import type { DocumentRef, DocumentStore, RichTextRef } from "../document-store";
 import { registerDocument } from "../document/handle_registry";
 import {
     findObjectType,
@@ -196,6 +196,8 @@ export interface NotebookReader<
     onValidate(callback: (result: ModelValidation<S>) => void): () => void;
     /** Release subscriptions owned by this notebook. Idempotent. */
     dispose(): void;
+    /** Get a reference of a rich-text cell for Automerge ProseMirror. */
+    richTextRef(cell: CellRef): RichTextRef | undefined;
 }
 
 export interface NotebookWriter<S extends Shape = Shape, H = unknown, V = unknown> {
@@ -280,6 +282,9 @@ export function modelNotebookFromStore<Handle, S extends Shape, Version>(
         },
         data() {
             return getNotebookData(store, handle);
+        },
+        richTextRef(cell) {
+            return store.getRichTextRef?.(handle, cell.id);
         },
         dump() {
             return structuredClone(store.getDocumentSnapshot(handle)) as ModelDocument;
