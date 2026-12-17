@@ -18,6 +18,13 @@ export function duplicateNotebookCell<Handle, Version>(
     if (!cell) {
         return undefined;
     }
+    if (cell.tag === "rich-text" && store.duplicateRichTextCell) {
+        const copyId = store.duplicateRichTextCell(handle, cellId);
+        return copyId === undefined
+            ? undefined
+            : getNotebookData(store, handle).cells.find((cell) => cell.id === copyId);
+    }
+
     const copy = Nb.duplicateCell(
         structuredClone(cell) as ModelDocument["notebook"]["cellContents"][string],
         Model.duplicateModelJudgment,

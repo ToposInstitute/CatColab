@@ -8,7 +8,7 @@ use serde_json::Value;
 use std::collections::HashMap;
 use tsify::Tsify;
 
-/// Rich text in either its live/legacy string form or serialized spans form.
+/// Rich text in either its live string form or serialized spans form.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize, Tsify)]
 #[serde(untagged)]
 #[tsify(into_wasm_abi, from_wasm_abi)]
