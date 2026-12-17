@@ -67,6 +67,27 @@ describe("duplicating cells", () => {
     });
 });
 
+describe("adding cells at an index", () => {
+    test("add inserts at the given index and appends by default", async () => {
+        const { notebook, names } = await threeObjectNotebook();
+
+        const added = notebook.add(Type, { label: "X" }, { at: 1 });
+        expect(names()).toBe("A, X, B, C");
+        expect(notebook.cells()[1]).toEqual(added);
+
+        notebook.add(Type, { label: "Y" });
+        expect(names()).toBe("A, X, B, C, Y");
+    });
+
+    test("out-of-range indices clamp to the ends", async () => {
+        const { notebook, names } = await threeObjectNotebook();
+
+        notebook.add(Type, { label: "First" }, { at: -5 });
+        notebook.add(Type, { label: "Last" }, { at: 99 });
+        expect(names()).toBe("First, A, B, C, Last");
+    });
+});
+
 describe("re-ordering cells", () => {
     test("moveUp and moveDown shift a cell one position; moveTo moves to an index", async () => {
         const { notebook, a, b, c, names } = await threeObjectNotebook();

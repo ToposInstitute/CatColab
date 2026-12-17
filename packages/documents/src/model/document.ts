@@ -199,7 +199,11 @@ export interface NotebookReader<
 }
 
 export interface NotebookWriter<S extends Shape = Shape, H = unknown, V = unknown> {
-    add<T extends CellTypeOf<S>>(type: T, values: CellValuesOf<S, T>): AddedCellOf<S, T>;
+    add<T extends CellTypeOf<S>>(
+        type: T,
+        values: CellValuesOf<S, T>,
+        options?: { at?: number },
+    ): AddedCellOf<S, T>;
     update(patch: Partial<{ title: string }>): void;
     /** Patch a cell. */
     update<C extends CellData>(cell: C, patch: CellPatchOf<S, C>): void;
@@ -235,9 +239,16 @@ export function modelNotebookFromStore<Handle, S extends Shape, Version>(
 
     function appendCell(
         cell: ReturnType<typeof Nb.newRichTextCell> | Nb.FormalCell<ModelJudgment>,
+        at: number | undefined,
     ): CellData {
         store.changeDocument(handle, (document) => {
-            Nb.appendCell((document as ModelDocument).notebook, cell);
+            const notebook = (document as ModelDocument).notebook;
+            if (at === undefined) {
+                Nb.appendCell(notebook, cell);
+                return;
+            }
+            const index = Math.max(0, Math.min(at, notebook.cellOrder.length));
+            Nb.insertCellAtIndex(notebook, cell, index);
         });
         const added = getNotebookData(store, handle).cells.find(
             (candidate) => candidate.id === cell.id,
@@ -281,17 +292,25 @@ export function modelNotebookFromStore<Handle, S extends Shape, Version>(
         dispose: scope.dispose,
     };
     const writer: NotebookWriter<S, Handle, Version> = {
-        add<T extends CellTypeOf<S>>(type: T, values: CellValuesOf<S, T>) {
+        add<T extends CellTypeOf<S>>(
+            type: T,
+            values: CellValuesOf<S, T>,
+            options?: { at?: number },
+        ) {
+            const at = options?.at;
             if (type.kind === "rich-text") {
                 const richText = values as { content: string };
-                return appendCell(Nb.newRichTextCell(richText.content)) as AddedCellOf<S, T>;
+                return appendCell(Nb.newRichTextCell(richText.content), at) as AddedCellOf<S, T>;
             }
 
             if (type.kind === "object") {
                 const object = values as { label: string | null };
                 const judgment = Model.newObjectDecl(type.obType);
                 judgment.name = object.label ?? "";
-                return appendCell(Nb.newFormalCell<ModelJudgment>(judgment)) as AddedCellOf<S, T>;
+                return appendCell(Nb.newFormalCell<ModelJudgment>(judgment), at) as AddedCellOf<
+                    S,
+                    T
+                >;
             }
 
             if (type.kind === "path-equation") {
@@ -306,7 +325,7 @@ export function modelNotebookFromStore<Handle, S extends Shape, Version>(
                 const data = getNotebookData(store, handle);
                 decl.lhs = morFromSide(data, equation.lhs ?? []);
                 decl.rhs = morFromSide(data, equation.rhs ?? []);
-                return appendCell(Nb.newFormalCell<ModelJudgment>(decl)) as AddedCellOf<S, T>;
+                return appendCell(Nb.newFormalCell<ModelJudgment>(decl), at) as AddedCellOf<S, T>;
             }
 
             const morphism = values as CellValuesOf<S, MorphismTypesOf<S>>;
@@ -316,7 +335,7 @@ export function modelNotebookFromStore<Handle, S extends Shape, Version>(
             const endpoints = type.endpoints;
             judgment.dom = obFromMorphismEndpoint(data, endpoints?.domain, morphism.from);
             judgment.cod = obFromMorphismEndpoint(data, endpoints?.codomain, morphism.to);
-            return appendCell(Nb.newFormalCell<ModelJudgment>(judgment)) as AddedCellOf<S, T>;
+            return appendCell(Nb.newFormalCell<ModelJudgment>(judgment), at) as AddedCellOf<S, T>;
         },
         update(target: Partial<{ title: string }> | CellRef, patch?: AnyCellPatch) {
             if (isCellRef(target)) {
