@@ -1,5 +1,5 @@
-import type { ModelJudgment, RichTextContent } from "catcolab-document-types";
-import type { DocumentStore } from "../document-store";
+import type { ModelJudgment, RichTextContent, SpecializeModel } from "catcolab-document-types";
+import { documentLink, type DocumentStore } from "../document-store";
 import { isRecord } from "../document/parse-structure";
 import {
     findMorphismType,
@@ -9,16 +9,18 @@ import {
     type Shape,
 } from "../shape";
 import { assertExhaustive } from "../util/assert_exhaustive";
-import { obFromMorphismEndpoint } from "./cell";
+import { isArray } from "../util/is-array";
+import { obFromMorphismEndpoint, obFromObjectCell } from "./cell";
 import {
     getNotebookData,
     type CellData,
     type EquationSideData,
+    type ModelNotebookData,
     type ObjectCellData,
     type MorphismCellData,
     type MorphismEndpointCellData,
 } from "./data";
-import type { ModelDocument } from "./document";
+import type { ModelDocument, Notebook } from "./document";
 import type { EndpointData } from "./endpoint";
 import { morFromSide } from "./equation-translate";
 
@@ -30,6 +32,11 @@ export function isCellRef(value: unknown): value is CellRef {
 }
 
 export type RichTextCellPatch = Partial<{ content: RichTextContent }>;
+export type InstantiationCellPatch<S extends Shape = Shape> = Partial<{
+    label: string | null;
+    model: Notebook<S, ModelDocument> | null;
+    specializations: readonly { readonly object: ObjectCellData; readonly as: ObjectCellData }[];
+}>;
 export type ObjectCellPatch = Partial<{ label: string | null }>;
 export type MorphismCellPatch<S extends Shape, M extends MorphismType> = Partial<{
     label: string | null;
@@ -51,7 +58,9 @@ export type CellPatchOf<S extends Shape, C extends CellData> = C extends { kind:
         ? MorphismCellPatch<S, M>
         : C extends { kind: "path-equation" }
           ? EquationCellPatch
-          : never;
+          : C extends { kind: "instantiation" }
+            ? InstantiationCellPatch<S>
+            : never;
 
 type AnyMorphismCellPatch = Partial<{
     label: string | null;
@@ -61,9 +70,34 @@ type AnyMorphismCellPatch = Partial<{
 
 export type AnyCellPatch =
     | RichTextCellPatch
+    | InstantiationCellPatch
     | ObjectCellPatch
     | AnyMorphismCellPatch
     | EquationCellPatch;
+
+export function encodeSpecializations(
+    data: ModelNotebookData,
+    specializations: NonNullable<InstantiationCellPatch["specializations"]>,
+): SpecializeModel[] {
+    if (!isArray(specializations)) {
+        throw new Error("Expected a list of specializations.");
+    }
+    const encoded: SpecializeModel[] = [];
+    for (const specialization of specializations) {
+        const object = specialization?.object;
+        const target = specialization?.as;
+        if (
+            object?.kind !== "object" ||
+            typeof object.generatorId !== "string" ||
+            target?.kind !== "object" ||
+            typeof target.id !== "string"
+        ) {
+            throw new Error("Expected two object cells for a specialization.");
+        }
+        encoded.push({ id: object.generatorId, ob: obFromObjectCell(data, target) });
+    }
+    return encoded;
+}
 
 /** Apply a patch to the cell with the given id. Missing cells are ignored. */
 export function updateNotebookCell<Handle, S extends Shape, Version>(
@@ -103,6 +137,16 @@ export function updateNotebookCell<Handle, S extends Shape, Version>(
     const label = "label" in patch && patch.label !== undefined ? { name: patch.label ?? "" } : {};
     let changes: Partial<ModelJudgment> = label;
     switch (stored.kind) {
+        case "instantiation":
+            if ("model" in patch && patch.model !== undefined) {
+                const model = patch.model && documentLink(store, patch.model, "instantiation");
+                changes = { ...label, model };
+            }
+            if ("specializations" in patch && patch.specializations !== undefined) {
+                const specializations = encodeSpecializations(data, patch.specializations);
+                changes = { ...changes, specializations };
+            }
+            break;
         case "object":
             break;
         case "morphism": {

@@ -30,6 +30,8 @@ export type MorphismType<M extends MorType = MorType> =
 
 export const RichText = { kind: "rich-text" } as const;
 
+export const Instantiation = { kind: "instantiation" } as const;
+
 export const PathEquation = { kind: "path-equation" } as const;
 
 export interface Shape {
@@ -131,6 +133,7 @@ export function assertInstanceCapableShape(shape: Shape): asserts shape is Insta
 }
 
 export type RichTextType = typeof RichText;
+export type InstantiationType = typeof Instantiation;
 export type EquationType = typeof PathEquation;
 
 /** The object types declared by a shape: the value types of its `objects` map.
@@ -150,9 +153,15 @@ export type MorphismTypesOf<S extends Shape> =
     NonNullable<S["morphisms"]> extends Readonly<Record<string, infer T extends MorphismType>>
         ? T
         : never;
-export type AnyCellType = RichTextType | ObjectType | MorphismType | EquationType;
+export type AnyCellType =
+    | RichTextType
+    | InstantiationType
+    | ObjectType
+    | MorphismType
+    | EquationType;
 export type CellTypeOf<S extends Shape> =
     | RichTextType
+    | InstantiationType
     | ObjectTypesOf<S>
     | MorphismTypesOf<S>
     | EquationType;

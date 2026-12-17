@@ -1,12 +1,13 @@
 import { Model, Nb, type ModelDocument } from "catcolab-document-methods";
 import type { ModelJudgment } from "catcolab-document-types";
-import type { DocumentRef, DocumentStore } from "../document-store";
+import { documentLink, type DocumentRef, type DocumentStore } from "../document-store";
 import { registerDocument } from "../document/handle_registry";
 import {
     findObjectType,
     type AnyCellType,
     type CellTypeOf,
     type EquationType,
+    type InstantiationType,
     type MorphismEndpointValue,
     type MorphismType,
     type MorphismTypesOf,
@@ -25,6 +26,7 @@ import {
     type CellData,
     type EquationCellData,
     type EquationSideData,
+    type InstantiationCellData,
     type MorphismCellData,
     type MorphismEndpointCellData,
     type ModelNotebookData,
@@ -32,6 +34,7 @@ import {
     type RichTextCellData,
 } from "./data";
 import { deleteNotebookCell } from "./delete-cell";
+import { subscribeToModelChanges } from "./dependencies";
 import { duplicateNotebookCell } from "./duplicate-cell";
 import type { ModelValidation } from "./elaborated-model";
 import { morphismEndpointsEqual } from "./endpoint";
@@ -40,11 +43,13 @@ import { morFromSide } from "./equation-translate";
 import { moveNotebookCellDown, moveNotebookCellTo, moveNotebookCellUp } from "./move-cell";
 import type { NotebookDocument } from "./notebook-document";
 import {
+    encodeSpecializations,
     isCellRef,
     updateNotebookCell,
     type AnyCellPatch,
     type CellPatchOf,
     type CellRef,
+    type InstantiationCellPatch,
 } from "./update";
 import { createNotebookValidator } from "./validation";
 
@@ -73,7 +78,12 @@ type CellValuesOf<S extends Shape, T extends CellTypeOf<S>> = T extends RichText
           }
         : T extends EquationType
           ? { label: string | null; lhs?: EquationSideData; rhs?: EquationSideData }
-          : never;
+          : T extends InstantiationType
+            ? { label: string | null; model: Notebook<S, ModelDocument> | null } & Pick<
+                  InstantiationCellPatch<S>,
+                  "specializations"
+              >
+            : never;
 
 /** The data of a cell added to a notebook, by the cell type passed to [`Notebook.add`]. */
 export type AddedCellOf<S extends Shape, T extends CellTypeOf<S>> = T extends RichTextType
@@ -84,7 +94,9 @@ export type AddedCellOf<S extends Shape, T extends CellTypeOf<S>> = T extends Ri
         ? MorphismCellData<T>
         : T extends EquationType
           ? EquationCellData
-          : never;
+          : T extends InstantiationType
+            ? InstantiationCellData
+            : never;
 
 function isCellType(value: AnyCellType | Shape): value is AnyCellType {
     return "kind" in value;
@@ -92,6 +104,7 @@ function isCellType(value: AnyCellType | Shape): value is AnyCellType {
 
 function shapeSupportsCell(shape: Shape, type: AnyCellType): boolean {
     switch (type.kind) {
+        case "instantiation":
         case "rich-text":
             return true;
         case "object":
@@ -153,8 +166,9 @@ function shapeSupportsShape(shape: Shape, required: Shape): boolean {
 export function cellMatchesFilter(cell: CellData, filter: AnyCellType | Shape): boolean {
     if (isCellType(filter)) {
         switch (filter.kind) {
+            case "instantiation":
             case "rich-text":
-                return cell.kind === "rich-text";
+                return cell.kind === filter.kind;
             case "object":
                 if (cell.kind !== "object") {
                     return false;
@@ -205,6 +219,7 @@ export interface Notebook<
     duplicate(cell: CellRef): CellData | undefined;
     /** Dump the underlying document object. */
     dump(): D;
+    /** Subscribe to changes to the notebook or any resolved instantiation dependency. */
     onChange(callback: () => void): () => void;
     validate(): Promise<ModelValidation<S>>;
     onValidate(callback: (result: ModelValidation<S>) => void): () => void;
@@ -220,8 +235,12 @@ export function modelNotebookFromStore<Handle, S extends Shape, Version>(
     store: DocumentStore<Handle, Version>,
     handle: Handle,
 ): Notebook<S, ModelDocument, Handle, Version> {
-    const validator = createNotebookValidator(shape, store, handle);
     const scope = createSubscriptionScope();
+    const validator = createNotebookValidator(shape, store, handle, onChange);
+
+    function onChange(callback: () => void): () => void {
+        return scope.track(subscribeToModelChanges(store, handle, callback));
+    }
 
     function appendCell(
         cell: ReturnType<typeof Nb.newRichTextCell> | Nb.FormalCell<ModelJudgment>,
@@ -246,41 +265,71 @@ export function modelNotebookFromStore<Handle, S extends Shape, Version>(
             return parsed.tag === "Ok" ? parsed.content.value.name : "";
         },
         add<T extends CellTypeOf<S>>(type: T, values: CellValuesOf<S, T>) {
-            if (type.kind === "rich-text") {
-                const richText = values as { content: string };
-                return appendCell(Nb.newRichTextCell(richText.content)) as AddedCellOf<S, T>;
-            }
-
-            if (type.kind === "object") {
-                const object = values as { label: string | null };
-                const judgment = Model.newObjectDecl(type.obType);
-                judgment.name = object.label ?? "";
-                return appendCell(Nb.newFormalCell<ModelJudgment>(judgment)) as AddedCellOf<S, T>;
-            }
-
-            if (type.kind === "path-equation") {
-                if (!shape.supportsEquations) {
-                    throw new Error(
-                        `Shape \`${shape.theory ?? "unnamed"}\` does not support path equations`,
-                    );
+            switch (type.kind) {
+                case "rich-text": {
+                    const richText = values as { content: string };
+                    return appendCell(Nb.newRichTextCell(richText.content)) as AddedCellOf<S, T>;
                 }
-                const equation = values as CellValuesOf<S, EquationType>;
-                const decl = Model.newEquationDecl();
-                decl.name = equation.label ?? "";
-                const data = getNotebookData(store, handle);
-                decl.lhs = morFromSide(data, equation.lhs ?? []);
-                decl.rhs = morFromSide(data, equation.rhs ?? []);
-                return appendCell(Nb.newFormalCell<ModelJudgment>(decl)) as AddedCellOf<S, T>;
+                case "instantiation": {
+                    const { label, model, specializations } = values as CellValuesOf<
+                        S,
+                        InstantiationType
+                    >;
+                    const judgment = Model.newInstantiatedModel();
+                    if (model !== null) {
+                        judgment.model = documentLink(store, model, "instantiation");
+                    }
+                    if (specializations !== undefined) {
+                        judgment.specializations = encodeSpecializations(
+                            getNotebookData(store, handle),
+                            specializations,
+                        );
+                    }
+                    judgment.name = label ?? "";
+                    return appendCell(Nb.newFormalCell<ModelJudgment>(judgment)) as AddedCellOf<
+                        S,
+                        T
+                    >;
+                }
+                case "object": {
+                    const object = values as { label: string | null };
+                    const judgment = Model.newObjectDecl(type.obType);
+                    judgment.name = object.label ?? "";
+                    return appendCell(Nb.newFormalCell<ModelJudgment>(judgment)) as AddedCellOf<
+                        S,
+                        T
+                    >;
+                }
+                case "path-equation": {
+                    if (!shape.supportsEquations) {
+                        throw new Error(
+                            `Shape \`${shape.theory ?? "unnamed"}\` does not support path equations`,
+                        );
+                    }
+                    const equation = values as CellValuesOf<S, EquationType>;
+                    const decl = Model.newEquationDecl();
+                    decl.name = equation.label ?? "";
+                    const data = getNotebookData(store, handle);
+                    decl.lhs = morFromSide(data, equation.lhs ?? []);
+                    decl.rhs = morFromSide(data, equation.rhs ?? []);
+                    return appendCell(Nb.newFormalCell<ModelJudgment>(decl)) as AddedCellOf<S, T>;
+                }
+                case "morphism": {
+                    const morphism = values as CellValuesOf<S, MorphismTypesOf<S>>;
+                    const judgment = Model.newMorphismDecl(type.morType);
+                    judgment.name = morphism.label ?? "";
+                    const data = getNotebookData(store, handle);
+                    const endpoints = type.endpoints;
+                    judgment.dom = obFromMorphismEndpoint(data, endpoints?.domain, morphism.from);
+                    judgment.cod = obFromMorphismEndpoint(data, endpoints?.codomain, morphism.to);
+                    return appendCell(Nb.newFormalCell<ModelJudgment>(judgment)) as AddedCellOf<
+                        S,
+                        T
+                    >;
+                }
+                default:
+                    return assertExhaustive(type);
             }
-
-            const morphism = values as CellValuesOf<S, MorphismTypesOf<S>>;
-            const judgment = Model.newMorphismDecl(type.morType);
-            judgment.name = morphism.label ?? "";
-            const data = getNotebookData(store, handle);
-            const endpoints = type.endpoints;
-            judgment.dom = obFromMorphismEndpoint(data, endpoints?.domain, morphism.from);
-            judgment.cod = obFromMorphismEndpoint(data, endpoints?.codomain, morphism.to);
-            return appendCell(Nb.newFormalCell<ModelJudgment>(judgment)) as AddedCellOf<S, T>;
         },
         cells() {
             return getNotebookData(store, handle).cells.filter((cell) => shapeHasCell(shape, cell));
@@ -326,9 +375,7 @@ export function modelNotebookFromStore<Handle, S extends Shape, Version>(
         dump() {
             return structuredClone(store.getDocumentSnapshot(handle)) as ModelDocument;
         },
-        onChange(callback) {
-            return scope.track(store.subscribe(handle, callback));
-        },
+        onChange,
         validate: validator.validate,
         onValidate: (callback) => scope.track(validator.onValidate(callback)),
         dispose: scope.dispose,
