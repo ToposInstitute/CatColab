@@ -1,4 +1,4 @@
-import { Match, Switch, useContext } from "solid-js";
+import { createMemo, createResource, Match, Show, Switch, useContext } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import invariant from "tiny-invariant";
 
@@ -10,18 +10,44 @@ import type {
     MorDecl,
     ObDecl,
 } from "catcolab-document-types";
-import { type FocusHandle } from "catcolab-ui-components";
+import { type FocusHandle, WarningBanner } from "catcolab-ui-components";
+import { useApi, useBinder } from "../api";
 import { type CellConstructor, type FormalCellEditorProps, NotebookEditor } from "../notebook";
+import { DocRefIdContext } from "../page/context";
 import { TheoryLibraryContext, type ModelTypeMeta, type Theory } from "../theory";
 import { LiveModelContext } from "./context";
 import type { LiveModelDoc } from "./document";
 import EquationCellEditor from "./equation_cell_editor";
 import { InstantiationCellEditor } from "./instantiation_cell_editor";
+import { notebookShapes, shapeForTheory } from "./shapes";
 
 /** Notebook editor for a model of a double theory.
  */
 export function ModelNotebookEditor(props: { liveModel: LiveModelDoc; focus: FocusHandle }) {
     const liveDoc = () => props.liveModel.liveDoc;
+    const api = useApi();
+    const binder = useBinder();
+    const docRefId = useContext(DocRefIdContext);
+    const notebookSource = createMemo(() => {
+        const id = docRefId?.();
+        const shape = shapeForTheory(notebookShapes, liveDoc().doc.theory);
+        if (id && shape) {
+            return { id, shape };
+        }
+    });
+    const [loadedNotebook] = createResource(notebookSource, ({ id, shape }) =>
+        binder.loadNotebookFromRef(shape, { id, version: null, server: api.serverHost }),
+    );
+    const reorder = () => {
+        if (!notebookSource() || loadedNotebook.loading || loadedNotebook.error) {
+            return false;
+        }
+        const result = loadedNotebook();
+        if (result?.tag === "Ok") {
+            return result.content;
+        }
+        return false;
+    };
 
     const cellConstructors = () => {
         const theory = props.liveModel.theory();
@@ -31,10 +57,14 @@ export function ModelNotebookEditor(props: { liveModel: LiveModelDoc; focus: Foc
     // oxlint-disable solid/reactivity -- Context.Provider value getter is reactive
     return (
         <LiveModelContext.Provider value={() => props.liveModel}>
+            <Show when={!loadedNotebook.loading && reorder() === false}>
+                <WarningBanner>Cell reordering is unavailable for this model.</WarningBanner>
+            </Show>
             <NotebookEditor
                 handle={liveDoc().docHandle}
                 path={["notebook"]}
                 notebook={liveDoc().doc.notebook}
+                reorder={reorder()}
                 changeNotebook={(f) => {
                     liveDoc().changeDoc((doc) => f(doc.notebook));
                 }}

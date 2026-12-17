@@ -96,6 +96,7 @@ export function NotebookCell(props: {
     focus: FocusHandle;
     actions: CellActions;
     children: JSX.Element;
+    canReorder: boolean;
     tag?: string;
     createCompletions?: Completion[];
     /** Whether the cell-below popover should be open. */
@@ -131,16 +132,20 @@ export function NotebookCell(props: {
                   },
               ]
             : []),
-        {
-            name: "Move Up",
-            icon: <ArrowUp size={16} />,
-            onComplete: props.actions.moveUp,
-        },
-        {
-            name: "Move Down",
-            icon: <ArrowDown size={16} />,
-            onComplete: props.actions.moveDown,
-        },
+        ...(props.canReorder
+            ? [
+                  {
+                      name: "Move Up",
+                      icon: <ArrowUp size={16} />,
+                      onComplete: props.actions.moveUp,
+                  },
+                  {
+                      name: "Move Down",
+                      icon: <ArrowDown size={16} />,
+                      onComplete: props.actions.moveDown,
+                  },
+              ]
+            : []),
     ];
 
     const [closestEdge, setClosestEdge] = createSignal<ClosestEdge>(null);
@@ -159,6 +164,7 @@ export function NotebookCell(props: {
         const cleanup = combine(
             draggable({
                 element: handleRef,
+                canDrag: () => props.canReorder,
                 getInitialData: () => createCellDragData(props.cellId, props.index),
                 onGenerateDragPreview({ nativeSetDragImage }) {
                     if (nativeSetDragImage) {
@@ -191,7 +197,7 @@ export function NotebookCell(props: {
                 element: rootRef,
                 canDrop({ source }) {
                     // TODO: Reject if cell belongs to a different notebook.
-                    return isCellDragData(source.data);
+                    return props.canReorder && isCellDragData(source.data);
                 },
                 getData({ input }) {
                     const data = createCellDragData(props.cellId, props.index);

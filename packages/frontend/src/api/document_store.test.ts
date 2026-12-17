@@ -31,6 +31,7 @@ import {
     type InstanceDocument,
     type MetaDocument,
     type MetaDocumentData,
+    RichText,
 } from "catcolab-documents";
 import {
     type ScopedLLMConversation,
@@ -351,6 +352,29 @@ async function createFixtureWithSchema() {
 }
 
 describe("API document store", () => {
+    test("reorders model notebook cells in the existing live document", async () => {
+        const { binder, schema, schemaAutomergeHandle } = await createFixtureWithSchema();
+        const liveDoc = makeLiveDoc<ModelDocument>(schemaAutomergeHandle);
+        const first = schema.add(Type, { label: "Person" });
+        const text = schema.add(RichText, { content: "Notes" });
+        const last = schema.add(Type, { label: "Place" });
+
+        schema.moveUp({ id: text.id });
+        expect(liveDoc.doc.notebook.cellOrder).toEqual([text.id, first.id, last.id]);
+
+        schema.moveDown({ id: first.id });
+        expect(liveDoc.doc.notebook.cellOrder).toEqual([text.id, last.id, first.id]);
+
+        schema.moveTo({ id: text.id }, 2);
+        expect(liveDoc.doc.notebook.cellOrder).toEqual([last.id, first.id, text.id]);
+
+        const reloaded = await binder.loadNotebookFromRef(SimpleOlog, schema.ref);
+        if (reloaded.tag !== "Ok") {
+            throw new Error("Expected model notebook to reload");
+        }
+        expect(reloaded.content.cells()).toEqual([last, first, text]);
+    });
+
     test("binds instance mutations to existing Automerge handles", async () => {
         const { binder, instanceLiveDoc, schema } = await createFixtureWithSchema();
         schema.add(Type, { label: "Person" });

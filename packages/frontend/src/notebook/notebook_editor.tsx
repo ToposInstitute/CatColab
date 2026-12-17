@@ -14,11 +14,13 @@ import {
     onCleanup,
     Show,
     Switch,
+    untrack,
 } from "solid-js";
 import invariant from "tiny-invariant";
 
 import { Nb } from "catcolab-document-methods";
 import type { Cell, Notebook, Uuid } from "catcolab-document-types";
+import type { Notebook as ModelNotebook } from "catcolab-documents";
 import {
     type Completion,
     Completions,
@@ -84,6 +86,7 @@ export function NotebookEditor<T>(props: {
     path: Prop[];
     notebook: Notebook<T>;
     changeNotebook: (f: (nb: Notebook<T>) => void) => void;
+    reorder?: Pick<ModelNotebook, "moveUp" | "moveDown" | "moveTo"> | false;
 
     formalCellEditor: Component<FormalCellEditorProps<T>>;
     cellConstructors?: CellConstructor<T>[];
@@ -224,6 +227,7 @@ export function NotebookEditor<T>(props: {
         const cleanup = monitorForElements({
             canMonitor({ source }) {
                 return (
+                    props.reorder !== false &&
                     isCellDragData(source.data) &&
                     cellOrder().some((cellId) => cellId === source.data.cellId)
                 );
@@ -255,9 +259,14 @@ export function NotebookEditor<T>(props: {
                     closestEdgeOfTarget: sourceIndex < targetIndex ? "bottom" : "top",
                     axis: "vertical",
                 });
-                props.changeNotebook((nb) => {
-                    Nb.moveCellByIndex(nb, sourceIndex, finalIndex);
-                });
+                const reorder = props.reorder;
+                if (reorder === undefined) {
+                    props.changeNotebook((nb) => {
+                        Nb.moveCellByIndex(nb, sourceIndex, finalIndex);
+                    });
+                } else if (reorder) {
+                    reorder.moveTo({ id: sourceId }, finalIndex);
+                }
                 setCurrentDropTarget(null);
             },
         });
@@ -313,16 +322,24 @@ export function NotebookEditor<T>(props: {
                                 cellFocus.setActiveChild(nextActiveId);
                             },
                             moveUp() {
-                                // oxlint-disable-next-line solid/reactivity -- event handler
-                                props.changeNotebook((nb) => {
-                                    Nb.moveCellUp(nb, i());
-                                });
+                                const reorder = props.reorder;
+                                if (reorder === undefined) {
+                                    props.changeNotebook((nb) => {
+                                        Nb.moveCellUp(nb, untrack(i));
+                                    });
+                                } else if (reorder) {
+                                    reorder.moveUp({ id: cellId });
+                                }
                             },
                             moveDown() {
-                                // oxlint-disable-next-line solid/reactivity -- event handler
-                                props.changeNotebook((nb) => {
-                                    Nb.moveCellDown(nb, i());
-                                });
+                                const reorder = props.reorder;
+                                if (reorder === undefined) {
+                                    props.changeNotebook((nb) => {
+                                        Nb.moveCellDown(nb, untrack(i));
+                                    });
+                                } else if (reorder) {
+                                    reorder.moveDown({ id: cellId });
+                                }
                             },
                         };
 
@@ -350,6 +367,7 @@ export function NotebookEditor<T>(props: {
                                     index={i()}
                                     focus={focus()}
                                     actions={cellActions}
+                                    canReorder={props.reorder !== false}
                                     tag={
                                         cell.tag === "formal"
                                             ? props.cellLabel?.(cell.content)
