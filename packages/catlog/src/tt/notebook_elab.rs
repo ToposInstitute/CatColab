@@ -266,6 +266,8 @@ impl<'a> Elaborator<'a> {
                 },
                 None => return self.ty_error(InvalidDblModel::MorType(id)),
             },
+            // TODO: MorType::Composite (???)
+            // TODO: MorType::Repeat (when it contains MorType::Basic as both mor_type and fallback)
             _ => {
                 return self.ty_error(InvalidDblModel::UnsupportedFeature(Feature::ComplexMorType));
             }
