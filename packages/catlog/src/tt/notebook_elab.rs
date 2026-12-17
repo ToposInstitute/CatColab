@@ -7,8 +7,6 @@
 
 use catcolab_document_types::current as nb;
 use nonempty::NonEmpty;
-use std::str::FromStr;
-use uuid::Uuid;
 
 use super::{context::*, eval::*, prelude::*, stx::*, theory::*, toplevel::*, val::*};
 use crate::dbl::{
@@ -353,6 +351,25 @@ impl<'a> Elaborator<'a> {
         (name, label, ty_s, ty_v)
     }
 
+    fn specialization_path(&self, ty: &TyV, id: &str) -> Option<Vec<(FieldName, LabelSegment)>> {
+        let name = QualifiedName::deserialize_str(id).ok()?;
+        let (self_var, eval) = self.evaluator().bind_self(ty.clone());
+        let mut field = TmV::neu(self_var, ty.clone());
+        let mut path = Vec::new();
+        for &segment in name.segments() {
+            let TmV_::Neu(_, ty) = &*field else {
+                return None;
+            };
+            let TyV_::Record(record) = &**ty else {
+                return None;
+            };
+            let &(label, _) = record.fields.get_with_label(segment)?;
+            path.push((segment, label));
+            field = eval.proj(&field, segment, label);
+        }
+        Some(path)
+    }
+
     fn instantiation_cell_ty(&mut self, i_decl: &nb::InstantiatedModel) -> (TyS, TyV) {
         let name = QualifiedName::single(NameSegment::Uuid(i_decl.id));
         let link = match &i_decl.model {
@@ -371,45 +388,33 @@ impl<'a> Elaborator<'a> {
             return self.ty_error(InvalidDblModel::InvalidLink(name));
         }
         let mut specializations = Vec::new();
-        let TyV_::Record(r) = &*type_def.val else {
+        let mut ty_v = type_def.val.clone();
+        if !matches!(&*ty_v, TyV_::Record(_)) {
             return self.ty_error(InvalidDblModel::InvalidLink(name));
-        };
-        let mut r = r.clone();
-        for specialization in i_decl.specializations.iter() {
-            if let (Some(field_id), Some(ob)) = (&specialization.id, &specialization.ob) {
-                let field_name = NameSegment::Uuid(Uuid::from_str(field_id).unwrap());
-                let Some((ob_s, ob_v, ob_type)) = self.ob_syn(ob) else {
-                    continue;
-                };
-                let Some((field_label, field_ty)) = r.fields.get_with_label(field_name) else {
-                    continue;
-                };
-                match &**field_ty {
-                    TyS_::Object(expected_ob_ty) => {
-                        if &ob_type != expected_ob_ty {
-                            continue;
-                        }
-                    }
-                    _ => {
-                        continue;
-                    }
-                }
-                specializations.push((
-                    vec![(field_name, *field_label)],
-                    TyS::sing(TyS::object(ob_type.clone()), ob_s),
-                ));
-                r = r.add_specialization(
-                    &[(field_name, *field_label)],
-                    TyV::sing(TyV::object(ob_type), ob_v),
-                )
-            }
+        }
+        for specialization in &i_decl.specializations {
+            let (Some(field_id), Some(ob)) = (&specialization.id, &specialization.ob) else {
+                continue;
+            };
+            let Some(path) = self.specialization_path(&ty_v, field_id) else {
+                return self.ty_error(InvalidDblModel::InvalidLink(name));
+            };
+            let Some((ob_s, ob_v, ob_type)) = self.ob_syn(ob) else {
+                return self.ty_error(InvalidDblModel::InvalidLink(name));
+            };
+            let field_ty = TyV::sing(TyV::object(ob_type.clone()), ob_v);
+            let Ok(specialized) = self.evaluator().try_specialize(&ty_v, &path, field_ty) else {
+                return self.ty_error(InvalidDblModel::InvalidLink(name));
+            };
+            ty_v = specialized;
+            specializations.push((path, TyS::sing(TyS::object(ob_type), ob_s)));
         }
         let ty_s = if specializations.is_empty() {
             TyS::topvar(topname)
         } else {
             TyS::specialize(TyS::topvar(topname), specializations)
         };
-        (ty_s, TyV::record(r))
+        (ty_s, ty_v)
     }
 
     fn instantiation_cell(
@@ -506,21 +511,32 @@ mod test {
         modelgen::Model,
         notebook_elab::Elaborator,
         theory::{Theory, TheoryDef},
-        toplevel::Toplevel,
+        toplevel::{TopDecl, Toplevel, Type},
     };
     use crate::zero::name;
     use catcolab_document_types::current::ModelDocumentContent;
 
-    fn elab_example(theory: &Theory, name: &str, expected: Expect) -> Model {
-        let src = fs::read_to_string(format!("examples/tt/notebook/{name}.json")).unwrap();
-        let doc: ModelDocumentContent = serde_json::from_str(&src).unwrap();
-        let toplevel = Toplevel::new(Default::default());
-        let mut elab = Elaborator::new(theory.clone(), &toplevel, ustr(""));
+    fn elab_example(theory: &Theory, names: &[&str], expected: Expect) -> Model {
+        let mut examples = names.iter().map(|&name| {
+            let src = fs::read_to_string(format!("examples/tt/notebook/{name}.json")).unwrap();
+            let doc: ModelDocumentContent = serde_json::from_str(&src).unwrap();
+            (name, doc)
+        });
+        let (name, doc) = examples.next_back().unwrap();
+        let mut toplevel = Toplevel::default();
+        for (id, doc) in examples {
+            let mut elab = Elaborator::new(theory.clone(), &toplevel, ustr(id));
+            let (stx, val) = elab.notebook(doc.notebook.formal_content());
+            assert!(elab.errors().is_empty(), "{id}: {:?}", elab.errors());
+            let decl = Type::new(theory.clone(), stx, val);
+            toplevel.declarations.insert(ustr(id).into(), TopDecl::Type(decl));
+        }
+        let mut elab = Elaborator::new(theory.clone(), &toplevel, ustr(name));
         let (_, ty_v) = elab.notebook(doc.notebook.formal_content());
         let (model, ns) = Model::from_ty(&toplevel, &theory.definition, &ty_v);
         let mut out = model.to_doc(&DblModelPrinter::new(), &ns).pretty().to_string();
         for error in elab.errors() {
-            writeln!(&mut out, "error {:?}", error).unwrap()
+            write!(&mut out, "\nerror {error:?}").unwrap()
         }
         expected.assert_eq(&out);
         model
@@ -531,7 +547,7 @@ mod test {
         let th_schema = Theory::new(name("ThSchema"), TheoryDef::discrete(th_schema()));
         elab_example(
             &th_schema,
-            "sch_weighted_graph",
+            &["sch_weighted_graph"],
             expect![[r#"
                 model generated by 3 objects and 3 morphisms
                 E : Entity
@@ -544,12 +560,40 @@ mod test {
     }
 
     #[test]
+    fn specialize_nested_object() {
+        let theory = Theory::new(name("ThSchema"), TheoryDef::discrete(th_schema()));
+        elab_example(
+            &theory,
+            &["morphism_before_codomain", "import_arrow", "specialize_domain"],
+            expect![[r#"
+                model generated by 2 objects and 1 morphism
+                X : Entity
+                Nested.Arrow.B : Entity
+                Nested.Arrow.f : X -> Nested.Arrow.B : Hom Entity"#]],
+        );
+    }
+
+    #[test]
+    fn conflicting_specializations() {
+        let theory = Theory::new(name("ThSchema"), TheoryDef::discrete(th_schema()));
+        elab_example(
+            &theory,
+            &["morphism_before_codomain", "import_arrow", "conflicting_domains"],
+            expect![[r#"
+                model generated by 2 objects and 0 morphisms
+                X : Entity
+                Y : Entity
+                error InvalidLink(QualifiedName([Uuid(00000000-0000-4000-8000-000000000006)]))"#]],
+        );
+    }
+
+    #[test]
     fn modal_theories() {
         let th_smc =
             Theory::new(name("ThSMC"), TheoryDef::modal_unital(th_sym_monoidal_category()));
         elab_example(
             &th_smc,
-            "sir_petri",
+            &["sir_petri"],
             expect![[r#"
                 model generated by 3 objects and 2 morphisms
                 S : Object
@@ -567,7 +611,7 @@ mod test {
         // In this example, the cell order is: A (object), f (morphism A->B), B (object)
         elab_example(
             &th_schema,
-            "morphism_before_codomain",
+            &["morphism_before_codomain"],
             expect![[r#"
                 model generated by 2 objects and 1 morphism
                 A : Entity
@@ -582,7 +626,7 @@ mod test {
         let th_schema = Theory::new(name("ThSchema"), TheoryDef::discrete(th_schema()));
         elab_example(
             &th_schema,
-            "commutative_square",
+            &["commutative_square"],
             expect![[r#"
                 model generated by 4 objects and 4 morphisms
                 NW : Entity
