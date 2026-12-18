@@ -22,6 +22,7 @@ import { createTableViewport, ROW_HEIGHT, ViewportContext } from "./viewport";
 import styles from "./table_editor.module.css";
 
 type TableGridProps = {
+    readOnly?: boolean;
     issuesAt: IssueLookup;
     onDeleteOrphanedColumn?: (header: TableHeader) => void;
     focus: FocusHandle;
@@ -41,6 +42,7 @@ export function TableGrid(props: TableGridProps) {
         <ViewportContext.Provider value={viewport}>
             <GridProvider
                 focus={props.focus}
+                readOnly={() => props.readOnly ?? false}
                 table={() => props.table}
                 allTables={() => props.allTables}
                 onSetField={props.onSetField}
@@ -56,7 +58,7 @@ export function TableGrid(props: TableGridProps) {
                 <Show when={noRows()}>
                     <p class={styles.emptyState}>No rows yet.</p>
                 </Show>
-                <Show when={props.table.label !== null}>
+                <Show when={!props.readOnly && props.table.label !== null}>
                     <Footer />
                 </Show>
             </GridProvider>
@@ -197,6 +199,7 @@ function GridContent(
                     }}
                     class={styles.grid}
                     role="grid"
+                    aria-readonly={props.readOnly}
                     aria-label={tableDisplayName(props.table)}
                     aria-colcount={headers().length + 2}
                     tabindex={edit.hasEditor() ? -1 : 0}
@@ -242,6 +245,7 @@ function GridContent(
                                         <ColumnHeader
                                             header={header()}
                                             onDelete={
+                                                !props.readOnly &&
                                                 props.table.label !== null &&
                                                 header().type.tag === "Unknown"
                                                     ? props.onDeleteOrphanedColumn
@@ -276,7 +280,7 @@ function GridContent(
                         headers={headers()}
                         headerIndex={headerIndex}
                         allTables={props.allTables}
-                        onDeleteRow={props.onDeleteRow}
+                        onDeleteRow={props.readOnly ? undefined : props.onDeleteRow}
                     />
                 </table>
             </div>
