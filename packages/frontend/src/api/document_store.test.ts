@@ -18,6 +18,7 @@ import {
 import { parse as uuidParse } from "uuid";
 import { describe, expect, test, vi } from "vitest";
 
+import type { Permissions } from "catcolab-api";
 import {
     Instance as LegacyInstance,
     Model,
@@ -256,7 +257,9 @@ const schemaRef = crypto.randomUUID();
 const instanceRef = crypto.randomUUID();
 const server = "test.catcolab.org";
 
-async function createFixture() {
+async function createFixture(
+    permissions: Permissions = { anyone: null, user: "Own", users: null },
+) {
     const repo = new Repo();
     const schemaAutomergeHandle = repo.create(Model.newModelDocument({ theory: "simple-olog" }));
     const instanceAutomergeHandle = repo.create(
@@ -297,6 +300,9 @@ async function createFixture() {
 
     const api = {
         serverHost: server,
+        async getDocRef(refId: string) {
+            return { refId, permissions, isDeleted: false };
+        },
         async getDocHandle(refId: string) {
             if (refId === schemaRef) {
                 return schemaAutomergeHandle;
@@ -320,6 +326,7 @@ async function createFixture() {
         schemaAutomergeHandle,
         userStateHandle,
         store,
+        api,
     };
 }
 
@@ -354,6 +361,125 @@ async function createFixtureWithSchema() {
 }
 
 describe("API document store", () => {
+    test.each([
+        { anyone: null, user: "Read", expected: "readonly" },
+        { anyone: "Read", user: null, expected: "readonly" },
+        { anyone: null, user: "Write", expected: "writable" },
+        { anyone: null, user: "Own", expected: "writable" },
+        { anyone: "Write", user: "Read", expected: "writable" },
+        { anyone: "Own", user: null, expected: "writable" },
+        { anyone: "Read", user: "Write", expected: "writable" },
+    ] as const)(
+        "reports access for public $anyone and user $user",
+        async ({ anyone, user, expected }) => {
+            const { binder, store } = await createFixture({ anyone, user, users: null });
+            const result = await store.getHandle({ id: schemaRef, version: null, server });
+            if (result.tag === "Err") {
+                throw new Error("expected ref to resolve");
+            }
+            expect(binder.getDocumentAccess(result.content)).toBe(expected);
+        },
+    );
+
+    test("writes to the live handle after read access is upgraded", async () => {
+        const {
+            api,
+            binder,
+            repo,
+            schemaAutomergeHandle: localHandle,
+        } = await createFixture({
+            anyone: null,
+            user: "Read",
+            users: null,
+        });
+        const ref = { id: schemaRef, version: null, server };
+        const original = await binder.loadNotebookFromRef(SimpleOlog, ref);
+        if (original.tag === "Err") {
+            throw new Error("expected read-only schema to load");
+        }
+        try {
+            expect(original.content.access).toBe("readonly");
+            const originalTitle = original.content.title;
+            const liveHandle = repo.create(original.content.dump());
+            vi.spyOn(api, "getDocRef").mockResolvedValue({
+                refId: schemaRef,
+                permissions: { anyone: null, user: "Write", users: null },
+                isDeleted: false,
+            });
+            vi.spyOn(api, "getDocHandle").mockResolvedValue(liveHandle);
+
+            const refreshed = await binder.loadNotebookFromRef(SimpleOlog, ref);
+            if (refreshed.tag === "Err") {
+                throw new Error("expected writable schema to load");
+            }
+            try {
+                assertWritableDocument(refreshed.content);
+                refreshed.content.update({ title: "Renamed" });
+                expect(liveHandle.doc().name).toBe("Renamed");
+                expect(localHandle.doc().name).toBe(originalTitle);
+            } finally {
+                refreshed.content.dispose();
+            }
+        } finally {
+            original.content.dispose();
+        }
+    });
+
+    test("draft access follows updated source access metadata", async () => {
+        const { store, api } = await createFixture();
+        const ref = { id: schemaRef, version: null, server };
+        const result = await store.getHandle(ref);
+        if (result.tag === "Err") {
+            throw new Error("expected ref to resolve");
+        }
+        const handle = result.content;
+        const draft = store.createDraft(handle);
+        try {
+            expect(store.getDocumentAccess(draft)).toBe("writable");
+            api.getDocRef = async (refId) => ({
+                refId,
+                permissions: { anyone: null, user: "Read", users: null },
+                isDeleted: false,
+            });
+            const refreshed = await store.getHandle(ref);
+            expect(refreshed).toEqual({ tag: "Ok", content: handle });
+            expect(store.getDocumentAccess(handle)).toBe("readonly");
+            expect(store.getDocumentAccess(draft)).toBe("readonly");
+        } finally {
+            store.discardDraft(draft);
+        }
+    });
+
+    test("does not commit a draft after its source loses write access", async () => {
+        const { api, binder, schema, schemaAutomergeHandle, store } =
+            await createFixtureWithSchema();
+        try {
+            const originalTitle = schema.title;
+            const { tx, draftDocs } = await binder.beginTransaction({ schema });
+            draftDocs.schema.update({ title: "Renamed" });
+
+            vi.spyOn(api, "getDocRef").mockResolvedValue({
+                refId: schemaRef,
+                permissions: { anyone: null, user: "Read", users: null },
+                isDeleted: false,
+            });
+            const refreshed = await store.getHandle(schema.ref);
+            if (refreshed.tag === "Err") {
+                throw new Error("expected read-only schema to resolve");
+            }
+            expect(store.getDocumentAccess(refreshed.content)).toBe("readonly");
+
+            expect(() => tx.commit()).toThrow("Document is read-only");
+            expect(schemaAutomergeHandle.doc().name).toBe(originalTitle);
+            tx.abort();
+            await expect(binder.beginTransaction({ schema })).rejects.toThrow(
+                "Document is read-only",
+            );
+        } finally {
+            schema.dispose();
+        }
+    });
+
     test("binds instance mutations to existing Automerge handles", async () => {
         const { binder, instanceLiveDoc, schema } = await createFixtureWithSchema();
         schema.add(Type, { label: "Person" });
