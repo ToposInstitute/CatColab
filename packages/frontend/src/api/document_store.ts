@@ -141,6 +141,7 @@ export function createApiDocumentStore(api: Api, meta: MetaDocument): ApiDocumen
 
     return {
         meta,
+        getDocumentAccess: () => "writable",
         async createHandle(initialDoc) {
             const refId = await api.createDoc(initialDoc);
             const automergeHandle = await api.getDocHandle(refId);

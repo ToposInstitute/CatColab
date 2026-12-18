@@ -36,6 +36,7 @@ const handleByRefId = new Map<string, StoreHandle>();
 
 const backendStore: DocumentStore<StoreHandle> = {
     meta: createInMemoryStore().meta,
+    getDocumentAccess: () => "writable",
     createHandle: async (initialDoc: Document) => {
         const created = await backend.new_ref(initialDoc);
         if (created.tag !== "Ok") {

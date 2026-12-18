@@ -31,7 +31,7 @@ export function LLMConversationEditor(props: { conversation: ApiLLMConversation;
         // Keep the submission attached to the original conversation even if navigation
         // changes the editor's props while files are being read.
         const target = controller();
-        if (target.state.isRunning) {
+        if (props.conversation.access !== "writable" || target.state.isRunning) {
             return false;
         }
         const files = await target.readAttachments(input.files);
@@ -64,8 +64,12 @@ export function LLMConversationEditor(props: { conversation: ApiLLMConversation;
             }
             busy={controller().state.isRunning || inferenceKey()?.tag !== "Ready"}
             notice={controller().state.notice}
-            available={inferenceKey()?.tag === "Ready" && !controller().state.isRunning}
-            canRetry={controller().canRetry()}
+            available={
+                props.conversation.access === "writable" &&
+                inferenceKey()?.tag === "Ready" &&
+                !controller().state.isRunning
+            }
+            canRetry={props.conversation.access === "writable" && controller().canRetry()}
             validateAttachments={(files) => {
                 const result = controller().validateAttachments(files);
                 return result.tag === "Err" ? result.content : undefined;
@@ -74,6 +78,7 @@ export function LLMConversationEditor(props: { conversation: ApiLLMConversation;
             onRetry={() => void controller().retryTurn()}
             onInterrupt={controller().state.isRunning ? () => controller().interrupt() : undefined}
             onResolveFeedback={(id, resolution) =>
+                props.conversation.access === "writable" &&
                 props.conversation.resolveFeedbackRequest(id, resolution)
             }
         />
