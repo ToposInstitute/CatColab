@@ -25,6 +25,7 @@ import {
     Nb,
 } from "catcolab-document-methods";
 import {
+    assertWritableDocument,
     createBinder,
     createInMemoryStore,
     defineShape,
@@ -334,6 +335,7 @@ async function createFixtureWithSchema() {
         throw new Error("expected schema to load");
     }
 
+    assertWritableDocument(schema.content);
     const schemaHandle = await fixture.store.getHandle(schema.content.ref);
     const instanceHandle = await fixture.store.getHandle({
         id: instanceRef,
@@ -366,6 +368,7 @@ describe("API document store", () => {
             throw new Error("expected instance to load");
         }
 
+        assertWritableDocument(instance.content);
         const validation = await instance.content.validate();
         expect(validation.issues).toEqual([]);
         const table = validation.tables.find((table) => table.label === "Person");
@@ -402,6 +405,7 @@ describe("API document store", () => {
             throw new Error("expected instance to load");
         }
         const instance = result.content;
+        assertWritableDocument(instance);
         const table = (await instance.validate()).tables[0];
         if (!table) {
             throw new Error("expected entity table");
@@ -449,6 +453,7 @@ describe("API document store", () => {
         if (instance.tag !== "Ok") {
             throw new Error("expected instance to load");
         }
+        assertWritableDocument(instance.content);
         const table = (await instance.content.validate()).tables[0];
         if (!table) {
             throw new Error("expected entity table");

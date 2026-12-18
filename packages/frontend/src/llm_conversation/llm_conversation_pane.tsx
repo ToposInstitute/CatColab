@@ -163,7 +163,11 @@ export function LLMConversationPane(props: {
                                     >
                                         <InlineInput
                                             text={conversationData().name}
-                                            setText={(title) => conversation.update({ title })}
+                                            setText={(title) => {
+                                                if (conversation.access === "writable") {
+                                                    conversation.update({ title });
+                                                }
+                                            }}
                                             placeholder="Untitled"
                                         />
                                     </div>
