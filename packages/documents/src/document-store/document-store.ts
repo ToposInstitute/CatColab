@@ -36,6 +36,12 @@ export interface DocumentChange<Version> {
     after: Version;
 }
 
+/** A reference we can pass to the Automerge ProseMirror editor. */
+export type RichTextRef = {
+    readonly docHandle: unknown;
+    readonly path: readonly (string | number)[];
+};
+
 export interface DocumentStore<Handle, Version = unknown> {
     readonly meta: MetaDocument;
     getDocumentAccess(handle: Handle): DocumentAccess;
@@ -66,6 +72,9 @@ export interface DocumentStore<Handle, Version = unknown> {
     discardDraft(draft: Handle): void;
     // Undo the changes recorded in a change returned by `commitDraft`.
     revertCommit(handle: Handle, change: DocumentChange<Version>): void;
+    // Get a rich-text reference we can pass to an editor. This is a
+    // workaround to work with Automerge ProseMirror.
+    getRichTextRef?(handle: Handle, cellId: string): RichTextRef;
 }
 
 export function getDocumentSnapshot<Handle>(
