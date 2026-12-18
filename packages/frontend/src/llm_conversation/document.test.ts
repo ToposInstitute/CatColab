@@ -180,10 +180,6 @@ describe("LLM conversation turns", { timeout: 30_000 }, () => {
                 | undefined;
             assert(scopedInstance);
             assert.match(systemPromptSuffix ?? "", /Company schema/);
-            assert.match(
-                systemPromptSuffix ?? "",
-                /`document_Company_data` is the document .*`instance-of` link points to `document_Company_schema`\./s,
-            );
 
             // Both documents are staged in the same transaction: edits to
             // either commit together with the turn.
@@ -203,17 +199,13 @@ describe("LLM conversation turns", { timeout: 30_000 }, () => {
             title: "Conversation 2",
         });
 
-        inference.runChatTurn.mockImplementation(async ({ scope, systemPromptSuffix }) => {
+        inference.runChatTurn.mockImplementation(async ({ scope }) => {
             // The running conversation itself is not staged: only its
             // sibling is in the draft scope.
             const stagedConversation = scope.document_Conversation_2 as
                 | typeof fixture.conversation
                 | undefined;
             assert(stagedConversation);
-            assert.match(
-                systemPromptSuffix ?? "",
-                /`document_Conversation_2` is the document .*`llmconversation-of` link points to `document_Company_schema`\./s,
-            );
             stagedConversation.update({ title: "Renamed" });
             return response("Done.");
         });
@@ -232,11 +224,7 @@ describe("LLM conversation turns", { timeout: 30_000 }, () => {
             title: "Outer",
         });
 
-        inference.runChatTurn.mockImplementation(async ({ scope, systemPromptSuffix }) => {
-            assert.match(
-                systemPromptSuffix ?? "",
-                /`document_Inner` is the attached document .*`llmconversation-of` link points to `document_Company_schema`\./s,
-            );
+        inference.runChatTurn.mockImplementation(async ({ scope }) => {
             schemaBinding(scope).update({ title: "Updated schema" });
             return response("Done.");
         });

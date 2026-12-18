@@ -3,7 +3,9 @@ import type {
     InstanceValidation,
     Issue,
     ModelValidation,
+    ReadonlyDoc,
     SupportedDocument,
+    WritableDoc,
 } from "catcolab-documents";
 
 type DocumentValidation = ModelValidation | InstanceValidation;
@@ -17,6 +19,14 @@ export type DocumentDraft = {
     validate?(): Promise<DocumentValidation>;
 };
 
+/**
+ * A document exposed to LLM code with its read-only or writable API,
+ * but without the `attachment` or `dispose` members.
+ */
+export type DocumentBinding<D> = D extends SupportedDocument
+    ? Omit<D, "attachment" | "dispose">
+    : never;
+
 export type BaseScopeEntry<Value> = {
     binding: string;
     value: Value;
@@ -24,11 +34,23 @@ export type BaseScopeEntry<Value> = {
     description: string;
 };
 
-// Use the corresponding access types once the document API distinguishes them.
-export type ReadOnlyScopedDocument = BaseScopeEntry<SupportedDocument>;
-export type StagedScopedDocument = BaseScopeEntry<SupportedDocument> & {
+export type ReadOnlyScopedDocument = BaseScopeEntry<
+    DocumentBinding<ReadonlyDoc<SupportedDocument>>
+>;
+export type StagedScopedDocument = BaseScopeEntry<
+    DocumentBinding<WritableDoc<SupportedDocument>>
+> & {
     validate(): Promise<ReadonlyArray<string>>;
 };
+
+export function documentBinding<D extends SupportedDocument>(document: D): DocumentBinding<D> {
+    const descriptors: PropertyDescriptorMap = Object.getOwnPropertyDescriptors(document);
+    delete descriptors.attachment;
+    delete descriptors.dispose;
+    const binding = Object.defineProperties({} as DocumentBinding<D>, descriptors);
+    Object.freeze(binding);
+    return binding;
+}
 
 /** A binding name for a document, unique among the bindings already used. */
 export function uniqueBinding(title: string, used: Set<string>): string {

@@ -10,11 +10,14 @@ import {
     type Shape,
     type SupportedDocument,
     type Transaction,
+    type WritableDoc,
 } from "catcolab-documents";
 import type { ContextExecScope } from "../inference/context_exec";
 import { resolveSupportedDocument } from "./document_resolution";
 import {
     type BaseScopeEntry,
+    type DocumentBinding,
+    documentBinding,
     type ReadOnlyScopedDocument,
     type StagedScopedDocument,
     uniqueBinding,
@@ -43,8 +46,10 @@ export async function createLLMConversationExecutionScope<
     conversation: LLMConversation<Attachment>,
     binder: Binder<Handle, Version>,
 ): Promise<LLMConversationExecutionScope> {
-    const { stagedDocuments, tx } = await createScopedDocuments(conversation, binder);
-    const readonlyDocumentBindings: ReadOnlyScopedDocument[] = [];
+    const { stagedDocuments, readonlyDocumentBindings, tx } = await createScopedDocuments(
+        conversation,
+        binder,
+    );
     const searchDocuments = createSearchDocuments(binder);
     const documentsInScope = () => [...stagedDocuments, ...readonlyDocumentBindings];
 
@@ -60,17 +65,23 @@ export async function createLLMConversationExecutionScope<
             });
         },
         get systemPromptSuffix() {
-            const descriptions = [describeDocuments("Working copies", stagedDocuments)];
+            const descriptions: string[] = [];
+            if (stagedDocuments.length > 0) {
+                descriptions.push(describeDocuments("Working copies", stagedDocuments));
+            }
             if (readonlyDocumentBindings.length > 0) {
                 descriptions.push(
                     describeDocuments("Read-only documents", readonlyDocumentBindings),
                 );
             }
+            descriptions.push(
+                "Read-only documents may be queried but not changed. Only writable documents are editable drafts.",
+            );
             const cellTypes = Object.entries(collectVocabularies(documentsInScope()));
             if (cellTypes.length > 0) {
                 const names = cellTypes.map(([name, type]) => `\`${name}\` (\`${type.kind}\`)`);
                 descriptions.push(
-                    `The cell types for querying notebooks and for \`add\` on working copies are: ${names.join(", ")}.`,
+                    `The cell types for querying notebooks and for use with writable notebooks' \`add\` method are: ${names.join(", ")}.`,
                 );
             }
             return descriptions.join("\n\n");
@@ -110,10 +121,10 @@ function summarizeDocument({
 
 function createListRelatedDocuments(
     binder: Pick<Binder<unknown, unknown>, "searchDocuments">,
-    documents: readonly BaseScopeEntry<SupportedDocument>[],
+    documents: readonly BaseScopeEntry<DocumentBinding<SupportedDocument>>[],
 ) {
     return (
-        document: SupportedDocument | DocumentSummary,
+        document: DocumentBinding<SupportedDocument> | DocumentSummary,
         options: Omit<RelatedDocumentsParams, "docRef">,
     ) => {
         const entry = documents.find(({ value }) => value === document);
@@ -143,7 +154,8 @@ async function createScopedDocuments<
     conversation: LLMConversation<Attachment>,
     binder: Binder<Handle, Version>,
 ): Promise<{
-    stagedDocuments: ReadonlyArray<StagedScopedDocument>;
+    stagedDocuments: StagedScopedDocument[];
+    readonlyDocumentBindings: ReadOnlyScopedDocument[];
     tx: Transaction<Handle, Version>;
 }> {
     const origin = conversation.attachment;
@@ -156,7 +168,7 @@ async function createScopedDocuments<
         relatedTo: { docRef: originRef, direction: "used-by" },
     });
 
-    // Stage the origin together with every document it depends on and every
+    // Include the origin together with every document it depends on and every
     // document that depends on it. The running conversation is the one
     // exception: we don't put it into the scope.
     const conversationRefId = conversation.ref.id;
@@ -176,11 +188,12 @@ async function createScopedDocuments<
         }
     }
 
-    // Resolve the entries into API objects and stage their drafts in a single
-    // transaction. The origin is an API object already; the linked documents
-    // resolve through the store, and those that resolve to no API object are
-    // omitted.
-    const staged: Record<string, SupportedDocument<Shape, Handle, Version>> = {};
+    // Resolve the entries into API objects and stage only writable documents
+    // in a single transaction. The origin is an API object already; linked
+    // documents resolve through the store, and those that resolve to no API
+    // object are omitted. Read-only documents stay in scope without drafts.
+    const resolved: Record<string, SupportedDocument<Shape, Handle, Version>> = {};
+    const staged: Record<string, WritableDoc<SupportedDocument<Shape, Handle, Version>>> = {};
     const dependencies: Array<{ link: LinkType; key: string }> = [];
     const dependents: Array<{ link: LinkType; key: string }> = [];
     let attachmentKey: string | undefined;
@@ -193,7 +206,10 @@ async function createScopedDocuments<
             continue;
         }
         const key = `document${index}`;
-        staged[key] = document;
+        resolved[key] = document;
+        if (document.access === "writable") {
+            staged[key] = document;
+        }
         switch (entry.kind) {
             case "dependency":
                 dependencies.push({ link: entry.link, key });
@@ -210,10 +226,10 @@ async function createScopedDocuments<
         throw new Error("The attached document is not in the scope.");
     }
     const { tx, draftDocs } = await binder.beginTransaction(staged);
-
-    // Name the staged documents in the order they are presented: repeated
+    // Name the in-scope documents in the order they are presented: repeated
     // titles get distinct bindings, and the descriptions below refer to
-    // other documents by these names.
+    // other documents by these names. Writable sources are replaced by drafts.
+    const scopeDocs = { ...resolved, ...draftDocs };
     const usedBindings = new Set<string>();
     const bindingOfKey = new Map<string, string>();
     for (const key of [
@@ -221,58 +237,68 @@ async function createScopedDocuments<
         ...dependencies.map((dependency) => dependency.key),
         ...dependents.map((dependent) => dependent.key),
     ]) {
-        bindingOfKey.set(key, uniqueBinding(draftDocs[key]!.title, usedBindings));
+        bindingOfKey.set(key, uniqueBinding(scopeDocs[key]!.title, usedBindings));
     }
 
-    /** The sentence introducing a staged document. */
-    const introduces = (key: string, kind: "attached document" | "document") =>
-        `\`${bindingOfKey.get(key)}\` is the ${kind} ${JSON.stringify(draftDocs[key]!.title)}.`;
+    /** The sentence introducing an in-scope document. */
+    const introduces = (key: string, kind: "attached document" | "document") => {
+        const document = scopeDocs[key]!;
+        const access = document.access === "writable" ? "writable" : "read-only";
+        return `\`${bindingOfKey.get(key)}\` is the ${access} ${kind} ${JSON.stringify(document.title)}.`;
+    };
 
     /** The clause describing one outgoing link of a document. */
     const pointsTo = (name: LinkType, target: string) =>
         ` Its \`${name}\` link points to \`${target}\`.`;
 
-    /** The execution-scope representation of a staged draft. */
-    const scopedDocument = (key: string, description: string): StagedScopedDocument => ({
-        binding: bindingOfKey.get(key)!,
-        value: draftDocs[key]!,
-        originalRef: staged[key]!.ref,
-        description,
-        validate: () => validateDraft(draftDocs[key]!, bindingOfKey.get(key)!),
-    });
+    const stagedDocuments: StagedScopedDocument[] = [];
+    const readonlyDocumentBindings: ReadOnlyScopedDocument[] = [];
+    const addScopedDocument = (key: string, description: string) => {
+        const binding = bindingOfKey.get(key)!;
+        const document = scopeDocs[key]!;
+        const entry = { binding, originalRef: resolved[key]!.ref, description };
+        if (document.access === "readonly") {
+            readonlyDocumentBindings.push({ ...entry, value: documentBinding(document) });
+        } else {
+            stagedDocuments.push({
+                ...entry,
+                value: documentBinding(document),
+                validate: () => validateDraft(document, binding),
+            });
+        }
+    };
 
-    // Write one sentence per staged document: the attached document describes
+    // Write one sentence per in-scope document: the attached document describes
     // the links out to its dependencies, and each dependent describes the link
     // through which it points at the attached document.
-    const attachedDocument = scopedDocument(
+    addScopedDocument(
         attachmentKey,
         introduces(attachmentKey, "attached document") +
             dependencies.map(({ link, key }) => pointsTo(link, bindingOfKey.get(key)!)).join(""),
     );
-    const dependencyDocuments = dependencies.map(({ key }) =>
-        scopedDocument(key, introduces(key, "document")),
-    );
-    const dependentDocuments = dependents.map(({ link, key }) =>
-        scopedDocument(
+    for (const { key } of dependencies) {
+        addScopedDocument(key, introduces(key, "document"));
+    }
+    for (const { link, key } of dependents) {
+        addScopedDocument(
             key,
             introduces(key, "document") + pointsTo(link, bindingOfKey.get(attachmentKey)!),
-        ),
-    );
+        );
+    }
 
-    return {
-        stagedDocuments: [attachedDocument, ...dependencyDocuments, ...dependentDocuments],
-        tx,
-    };
+    return { stagedDocuments, readonlyDocumentBindings, tx };
 }
 
 function describeDocuments(
     heading: string,
-    documents: readonly BaseScopeEntry<SupportedDocument>[],
+    documents: readonly BaseScopeEntry<DocumentBinding<SupportedDocument>>[],
 ) {
     return `${heading}:\n${documents.map(({ description }) => description).join("\n")}`;
 }
 
-function collectVocabularies(documents: readonly BaseScopeEntry<SupportedDocument>[]) {
+function collectVocabularies(
+    documents: readonly BaseScopeEntry<DocumentBinding<SupportedDocument>>[],
+) {
     const vocabularies: Record<string, AnyCellType> = {};
     const seen = new Set<NonNullable<Shape["cellTypes"]>>();
     for (const { value } of documents) {
