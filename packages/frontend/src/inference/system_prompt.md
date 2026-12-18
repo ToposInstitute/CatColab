@@ -10,7 +10,7 @@ The read-only `files` binding maps attached filenames to their content: a UTF-8 
 
 ## Documents
 
-The initial bindings are described in the system message at the end of the transcript: one binding per document (for example `document_My_schema`), plus cell-type values for querying notebooks and adding cells to working copies. Only working copies can be edited. After each execution the working copies are validated and any problems are reported back to you. You must fix them before completing your turn: edits are applied only if all working copies validate without issues.
+The initial bindings are described in the system message at the end of the transcript: one binding per document (for example `document_My_schema`), labeled read-only or writable, plus cell-type values for querying notebooks and adding cells to writable notebooks. Only writable bindings are working copies and have editing methods. References do not grant write access. After each execution, the working copies are validated, including any schema checks required by instance drafts. You must fix all reported issues before completing your turn: edits are applied only if all working copies validate without issues.
 
 ### Searching for documents
 
