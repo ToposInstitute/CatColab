@@ -6,6 +6,7 @@ import {
     type DocumentSearchResult,
     documentLinkTypes,
     type LLMConversation,
+    type LLMConversationReader,
     type RelatedDocumentsParams,
     type Shape,
     type SupportedDocument,
@@ -40,7 +41,7 @@ export async function createLLMConversationExecutionScope<
     Version,
     Attachment extends SupportedDocument<Shape, Handle, Version>,
 >(
-    conversation: LLMConversation<Attachment>,
+    conversation: LLMConversationReader<Attachment> | LLMConversation<Attachment>,
     binder: Binder<Handle, Version>,
 ): Promise<LLMConversationExecutionScope> {
     const { stagedDocuments, tx } = await createScopedDocuments(conversation, binder);
@@ -140,7 +141,7 @@ async function createScopedDocuments<
     Version,
     Attachment extends SupportedDocument<Shape, Handle, Version>,
 >(
-    conversation: LLMConversation<Attachment>,
+    conversation: LLMConversationReader<Attachment> | LLMConversation<Attachment>,
     binder: Binder<Handle, Version>,
 ): Promise<{
     stagedDocuments: ReadonlyArray<StagedScopedDocument>;

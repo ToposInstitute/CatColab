@@ -4,6 +4,7 @@ import type {
     Binder,
     DeepReadonly,
     LLMConversation as LLMConversationAPI,
+    LLMConversationReader,
     Shape,
     SupportedDocument,
 } from "catcolab-documents";
@@ -74,7 +75,7 @@ export async function runLLMConversationTurn<
     Version,
     Attachment extends SupportedDocument<Shape, Handle, Version>,
 >(
-    conversation: LLMConversationAPI<Attachment>,
+    conversation: LLMConversationReader<Attachment> | LLMConversationAPI<Attachment>,
     binder: Binder<Handle, Version>,
     inferenceKey: InferenceKeyResult,
     userInput: LLMConversationUserInput,
@@ -83,6 +84,10 @@ export async function runLLMConversationTurn<
 ): Promise<LLMConversationTurnResult> {
     if (inferenceKey.tag !== "Ready") {
         return { tag: "Failed", error: "Inference is unavailable." };
+    }
+
+    if (conversation.access !== "writable") {
+        return { tag: "Failed", error: "Conversation is read-only." };
     }
 
     const inputValidation = validateUserInput(conversation.interactions(), userInput);
@@ -119,7 +124,7 @@ export async function retryLastLLMConversationResponse<
     Version,
     Attachment extends SupportedDocument<Shape, Handle, Version>,
 >(
-    conversation: LLMConversationAPI<Attachment>,
+    conversation: LLMConversationReader<Attachment> | LLMConversationAPI<Attachment>,
     binder: Binder<Handle, Version>,
     inferenceKey: InferenceKeyResult,
     onEvent?: (event: ChatTurnEvent) => void,
@@ -127,6 +132,10 @@ export async function retryLastLLMConversationResponse<
 ): Promise<LLMConversationTurnResult> {
     if (inferenceKey.tag !== "Ready") {
         return { tag: "Failed", error: "Inference is unavailable." };
+    }
+
+    if (conversation.access !== "writable") {
+        return { tag: "Failed", error: "Conversation is read-only." };
     }
 
     if (!canRetryLLMConversationResponse(conversation.interactions())) {

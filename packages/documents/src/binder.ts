@@ -4,13 +4,21 @@ import {
     Model,
 } from "catcolab-document-methods";
 import type { Document } from "catcolab-document-types";
-import type { DocumentRef, DocumentStore } from "./document-store";
-import { createInMemoryStore } from "./document-store";
-import type { DocumentChange } from "./document-store";
+import { assertWritableDocument } from "./access";
+import {
+    createInMemoryStore,
+    type DocumentChange,
+    type DocumentRef,
+    type DocumentStore,
+} from "./document-store";
 import { getBoundHandle } from "./document/handle_registry";
 import { parseInstanceData } from "./instance/data";
-import { instanceFromStore, type Instance } from "./instance/document";
-import { type LLMConversation, llmConversationFromStore } from "./llm-conversation";
+import { instanceFromStore, type Instance, type InstanceReader } from "./instance/document";
+import {
+    type LLMConversation,
+    type LLMConversationReader,
+    llmConversationFromStore,
+} from "./llm-conversation";
 import {
     type DocumentSearchParams,
     type DocumentSearchResult,
@@ -19,7 +27,7 @@ import {
 } from "./meta_document";
 import { parseNotebookData } from "./model/data";
 import type { ModelDocument } from "./model/document";
-import { modelNotebookFromStore, type Notebook } from "./model/document";
+import { modelNotebookFromStore, type Notebook, type NotebookReader } from "./model/document";
 import type { Result } from "./result";
 import type { Shape } from "./shape";
 import type { SupportedDocument } from "./supported-document";
@@ -43,10 +51,12 @@ export interface Binder<Handle, Version> {
     loadNotebookFromRef<S extends Shape & { readonly theory: string }>(
         shape: S,
         ref: DocumentRef,
-    ): Promise<Result<Notebook<S, ModelDocument, Handle, Version>>>;
+    ): Promise<
+        Result<NotebookReader<S, ModelDocument> | Notebook<S, ModelDocument, Handle, Version>>
+    >;
 
     createInstance<S extends Shape>(
-        schema: Notebook<S, ModelDocument, Handle, Version>,
+        schema: NotebookReader<S, ModelDocument> | Notebook<S, ModelDocument, Handle, Version>,
         options: { title: string },
     ): Promise<Result<Instance<S, Handle, Version>>>;
 
@@ -59,12 +69,12 @@ export interface Binder<Handle, Version> {
     loadLLMConversationFromRef<Attachment extends SupportedDocument<Shape, Handle, Version>>(
         attachment: Attachment,
         ref: DocumentRef,
-    ): Promise<Result<LLMConversation<Attachment>>>;
+    ): Promise<Result<LLMConversationReader<Attachment> | LLMConversation<Attachment>>>;
 
     loadInstanceFromRef<S extends Shape>(
-        schema: Notebook<S, ModelDocument, Handle, Version>,
+        schema: NotebookReader<S, ModelDocument> | Notebook<S, ModelDocument, Handle, Version>,
         ref: DocumentRef,
-    ): Promise<Result<Instance<S, Handle, Version>>>;
+    ): Promise<Result<InstanceReader<S> | Instance<S, Handle, Version>>>;
 
     beginTransaction<Docs extends Record<string, SupportedDocument<Shape, Handle, Version>>>(
         docs: Docs,
@@ -115,7 +125,9 @@ function binderFromStore<Handle, Version>(
 
             const handle = await store.createHandle(document);
 
-            return modelNotebookFromStore(shape, store, handle);
+            const notebook = modelNotebookFromStore(shape, store, handle);
+            assertWritableDocument(notebook);
+            return notebook;
         },
         async loadNotebookFromRef<S extends Shape & { readonly theory: string }>(
             shape: S,
@@ -151,7 +163,7 @@ function binderFromStore<Handle, Version>(
             };
         },
         async createInstance<S extends Shape>(
-            schema: Notebook<S, ModelDocument, Handle, Version>,
+            schema: NotebookReader<S, ModelDocument> | Notebook<S, ModelDocument, Handle, Version>,
             options: { title: string },
         ) {
             const shape = schema.shape;
@@ -175,9 +187,11 @@ function binderFromStore<Handle, Version>(
             document.name = options.title;
 
             const handle = await store.createHandle(document);
+            const instance = instanceFromStore(schema, store, handle);
+            assertWritableDocument(instance);
             return {
                 tag: "Ok",
-                content: instanceFromStore(schema, store, handle),
+                content: instance,
             };
         },
         async createLLMConversation<Attachment extends SupportedDocument<Shape, Handle, Version>>(
@@ -197,7 +211,9 @@ function binderFromStore<Handle, Version>(
             document.name = options.title;
 
             const handle = await store.createHandle(document);
-            return llmConversationFromStore(store, handle, attachment);
+            const conversation = llmConversationFromStore(store, handle, attachment);
+            assertWritableDocument(conversation);
+            return conversation;
         },
         async loadLLMConversationFromRef<
             Attachment extends SupportedDocument<Shape, Handle, Version>,
@@ -240,7 +256,7 @@ function binderFromStore<Handle, Version>(
             };
         },
         async loadInstanceFromRef<S extends Shape>(
-            schema: Notebook<S, ModelDocument, Handle, Version>,
+            schema: NotebookReader<S, ModelDocument> | Notebook<S, ModelDocument, Handle, Version>,
             ref: DocumentRef,
         ) {
             if (!schema.shape.supportsInstances) {

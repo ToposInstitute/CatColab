@@ -1,4 +1,4 @@
-import type { Instance, InstanceDocument } from "catcolab-documents";
+import type { Instance, InstanceDocument, InstanceReader } from "catcolab-documents";
 import type {
     Api,
     ApiBinder,
@@ -13,7 +13,9 @@ import { instanceShapes, shapeForTheory as shapeForTheoryIn } from "../model/sha
 type SupportedInstanceShape = (typeof instanceShapes)[number];
 
 /** An instance loaded through a frontend document binder. */
-export type ApiInstance = Instance<SupportedInstanceShape, ApiDocumentHandle, ApiDocumentVersion>;
+export type ApiInstance =
+    | InstanceReader<SupportedInstanceShape>
+    | Instance<SupportedInstanceShape, ApiDocumentHandle, ApiDocumentVersion>;
 
 /** An instance document "live" for compatibility with existing container components.
 

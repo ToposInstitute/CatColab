@@ -1,7 +1,7 @@
 import { createInstanceValidationView } from "catcolab-documents-solid";
 import { createEffect, createMemo, Index, onCleanup, Show } from "solid-js";
 
-import type { Result, TableIssue } from "catcolab-documents";
+import { assertWritableDocument, type Result, type TableIssue } from "catcolab-documents";
 import { type FocusHandle, Spinner, TableEditor, useChildFocus } from "catcolab-ui-components";
 import type { ApiInstance } from "./live_doc_compatibility";
 import { useTableList } from "./table_list";
@@ -51,6 +51,12 @@ export function InstanceEditor(props: {
         }
     };
 
+    const writableInstance = () => {
+        const instance = props.instance;
+        assertWritableDocument(instance);
+        return instance;
+    };
+
     return (
         <div class={styles.editor}>
             <Show when={ready()} fallback={<Spinner />}>
@@ -76,30 +82,30 @@ export function InstanceEditor(props: {
                                         focus={focus.childFocus(table().id)}
                                         onHide={() => tableList.hide(props.refId, table().id)}
                                         onSetField={(row, header, value) =>
-                                            void props.instance
+                                            void writableInstance()
                                                 .set(row, header, value)
                                                 .then(logError("set field"))
                                         }
                                         onSetRowLabel={(row, label) =>
-                                            void props.instance
+                                            void writableInstance()
                                                 .updateRow(row, { label })
                                                 .then(logError("set row label"))
                                         }
                                         onAddRow={() =>
-                                            void props.instance
+                                            void writableInstance()
                                                 .addRow(table())
                                                 .then(logError("add row"))
                                         }
                                         onDeleteRow={(row) =>
-                                            props.instance.deleteRow(table().id, row.id)
+                                            writableInstance().deleteRow(table().id, row.id)
                                         }
                                         onDeleteOrphanedTable={() =>
-                                            void props.instance
+                                            void writableInstance()
                                                 .deleteOrphanedTable(table().id)
                                                 .then(logError("delete table"))
                                         }
                                         onDeleteOrphanedColumn={(header) =>
-                                            void props.instance
+                                            void writableInstance()
                                                 .deleteOrphanedColumn(table().id, header.id)
                                                 .then(logError("delete column"))
                                         }
