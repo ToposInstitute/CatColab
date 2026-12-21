@@ -99,7 +99,7 @@ fn json_is_rich_text_cell(map: &JsonMap<String, Value>) -> bool {
 ///
 /// Rich-text content is initialized as empty Text objects, then populated with
 /// spans in a second transaction to preserve marks and block markers.
-pub fn auomerge_doc_from_json(
+pub fn automerge_doc_from_json(
     value: &Value,
 ) -> Result<automerge::Automerge, automerge::AutomergeError> {
     use automerge::ReadDoc;
@@ -420,7 +420,7 @@ mod rich_text_tests {
     fn rich_text_spans_roundtrip_through_json() {
         let json = doc_with_cell(sample_cell_json());
 
-        let doc = auomerge_doc_from_json(&json).unwrap();
+        let doc = automerge_doc_from_json(&json).unwrap();
 
         // The cell's `content` must be a real Automerge Text object, not a List.
         let (_, cell_id) = doc.get(automerge::ROOT, "cell").unwrap().unwrap();
@@ -437,14 +437,14 @@ mod rich_text_tests {
     #[test]
     fn initial_document_preserves_rich_text_in_arrays() {
         let json = json!({ "cells": [sample_cell_json()] });
-        let doc = auomerge_doc_from_json(&json).unwrap();
+        let doc = automerge_doc_from_json(&json).unwrap();
         assert_eq!(hydrate_to_json_with_rich_text(&doc).unwrap(), json);
     }
 
     #[test]
     fn initial_document_preserves_empty_rich_text() {
         let json = doc_with_cell(json!({ "tag": "rich-text", "content": [] }));
-        let doc = auomerge_doc_from_json(&json).unwrap();
+        let doc = automerge_doc_from_json(&json).unwrap();
         let (_, cell_id) = doc.get(automerge::ROOT, "cell").unwrap().unwrap();
         let (value, _) = doc.get(cell_id, "content").unwrap().unwrap();
         assert_eq!(value, automerge::Value::Object(automerge::ObjType::Text));
@@ -457,14 +457,14 @@ mod rich_text_tests {
             "name": "Unicode: café 🦀", "empty": "",
             "nested": { "items": ["text", 42, -7, 1.5, true, null, {}, []] }
         });
-        let doc = auomerge_doc_from_json(&json).unwrap();
+        let doc = automerge_doc_from_json(&json).unwrap();
         assert_eq!(hydrate_to_json_with_rich_text(&doc).unwrap(), json);
     }
 
     #[test]
     fn initial_document_rejects_non_object_root() {
         for json in [json!([]), json!(null), json!("text"), json!(123)] {
-            assert!(auomerge_doc_from_json(&json).is_err());
+            assert!(automerge_doc_from_json(&json).is_err());
         }
     }
 
@@ -472,7 +472,7 @@ mod rich_text_tests {
     #[test]
     fn rich_text_json_has_expected_shape() {
         let json = doc_with_cell(sample_cell_json());
-        let doc = auomerge_doc_from_json(&json).unwrap();
+        let doc = automerge_doc_from_json(&json).unwrap();
 
         let result = hydrate_to_json_with_rich_text(&doc).unwrap();
         let spans = result["cell"]["content"].as_array().expect("spans array");
@@ -493,7 +493,7 @@ mod rich_text_tests {
             "id": "00000000-0000-0000-0000-000000000002",
             "content": [ { "type": "text", "value": "plain" } ]
         }));
-        let doc = auomerge_doc_from_json(&json).unwrap();
+        let doc = automerge_doc_from_json(&json).unwrap();
 
         let result = hydrate_to_json_with_rich_text(&doc).unwrap();
         assert_eq!(json, result);
@@ -508,7 +508,7 @@ mod rich_text_tests {
             "id": "00000000-0000-0000-0000-000000000004",
             "content": "legacy text"
         }));
-        let doc = auomerge_doc_from_json(&json).unwrap();
+        let doc = automerge_doc_from_json(&json).unwrap();
 
         let result = hydrate_to_json_with_rich_text(&doc).unwrap();
         assert_eq!(result["cell"]["content"], json!([{ "type": "text", "value": "legacy text" }]));
@@ -525,7 +525,7 @@ mod rich_text_tests {
                 "content": { "tag": "Basic", "content": "some object name" }
             }
         });
-        let doc = auomerge_doc_from_json(&json).unwrap();
+        let doc = automerge_doc_from_json(&json).unwrap();
 
         let result = hydrate_to_json_with_rich_text(&doc).unwrap();
         assert_eq!(json, result);
