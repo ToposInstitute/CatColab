@@ -1,6 +1,10 @@
 use samod::storage::{Storage, StorageKey};
 use sqlx::PgPool;
 use std::collections::HashMap;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 
 /// A PostgreSQL-backed storage adapter for samod.
 ///
@@ -16,12 +20,40 @@ use std::collections::HashMap;
 #[derive(Clone)]
 pub struct PostgresStorage {
     pool: PgPool,
+    mode: Mode,
+}
+
+#[derive(Clone)]
+enum Mode {
+    ReadWrite,
+    ReadOnly,
+    UpsertOnly { write_failed: Arc<AtomicBool> },
 }
 
 impl PostgresStorage {
     /// Constructs a new PostgreSQL storage adapter.
     pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+        Self { pool, mode: Mode::ReadWrite }
+    }
+
+    pub fn read_only(pool: PgPool) -> Self {
+        Self { pool, mode: Mode::ReadOnly }
+    }
+
+    pub fn upsert_only(pool: PgPool) -> Self {
+        Self {
+            pool,
+            mode: Mode::UpsertOnly {
+                write_failed: Arc::new(AtomicBool::new(false)),
+            },
+        }
+    }
+
+    pub fn write_failed(&self) -> bool {
+        match &self.mode {
+            Mode::UpsertOnly { write_failed } => write_failed.load(Ordering::Relaxed),
+            _ => false,
+        }
     }
 }
 
@@ -77,6 +109,9 @@ impl Storage for PostgresStorage {
     }
 
     async fn put(&self, key: StorageKey, data: Vec<u8>) {
+        if matches!(self.mode, Mode::ReadOnly) {
+            return;
+        }
         let key_parts: Vec<String> = key.into_iter().collect();
 
         let result = sqlx::query(
@@ -92,11 +127,17 @@ impl Storage for PostgresStorage {
         .await;
 
         if let Err(e) = result {
+            if let Mode::UpsertOnly { write_failed } = &self.mode {
+                write_failed.store(true, Ordering::Relaxed);
+            }
             tracing::error!("Failed to put to storage: {}", e);
         }
     }
 
     async fn delete(&self, key: StorageKey) {
+        if !matches!(self.mode, Mode::ReadWrite) {
+            return;
+        }
         let key_parts: Vec<String> = key.into_iter().collect();
 
         let result = sqlx::query("DELETE FROM storage WHERE key = $1")
@@ -107,5 +148,64 @@ impl Storage for PostgresStorage {
         if let Err(e) = result {
             tracing::error!("Failed to delete from storage: {}", e);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[sqlx::test(migrations = false)]
+    async fn read_only_ignores_put_and_delete(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        sqlx::query("CREATE TABLE storage (key text[] PRIMARY KEY, data bytea NOT NULL)")
+            .execute(&pool)
+            .await?;
+
+        let writer = PostgresStorage::new(pool.clone());
+        let reader = PostgresStorage::read_only(pool);
+        let existing = StorageKey::from_parts(["existing".to_owned()])?;
+        let missing = StorageKey::from_parts(["missing".to_owned()])?;
+
+        writer.put(existing.clone(), vec![1]).await;
+        assert_eq!(reader.load(existing.clone()).await, Some(vec![1]));
+
+        reader.put(missing.clone(), vec![2]).await;
+        assert_eq!(reader.load(missing).await, None);
+
+        reader.put(existing.clone(), vec![3]).await;
+        assert_eq!(reader.load(existing.clone()).await, Some(vec![1]));
+
+        reader.delete(existing.clone()).await;
+        assert_eq!(reader.load(existing).await, Some(vec![1]));
+        Ok(())
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn upsert_only_preserves_old_chunks_after_failed_put(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        sqlx::query(
+            "CREATE TABLE storage (key text[] PRIMARY KEY, data bytea NOT NULL CHECK (length(data) > 0))",
+        )
+        .execute(&pool)
+        .await?;
+
+        let storage = PostgresStorage::upsert_only(pool);
+        let writer = storage.clone();
+        let old = StorageKey::from_parts(["old".to_owned()])?;
+        let replacement = StorageKey::from_parts(["replacement".to_owned()])?;
+
+        writer.put(old.clone(), vec![1]).await;
+        assert!(!storage.write_failed());
+
+        writer.put(replacement.clone(), vec![]).await;
+        writer.delete(old.clone()).await;
+
+        assert!(storage.write_failed());
+        assert_eq!(storage.load(old).await, Some(vec![1]));
+        assert_eq!(storage.load(replacement).await, None);
+        Ok(())
     }
 }
