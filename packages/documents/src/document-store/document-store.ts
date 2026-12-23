@@ -3,6 +3,8 @@ import type { MetaDocument } from "../meta_document";
 import type { Result } from "../result";
 import type { DeepReadonly } from "../util/deep-readonly";
 
+export type DocumentAccess = "readonly" | "writable";
+
 export interface DocumentRef {
     id: string;
     version: string | null;

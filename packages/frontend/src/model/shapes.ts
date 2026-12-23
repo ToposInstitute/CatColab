@@ -17,7 +17,7 @@ import { UnaryDEC } from "catcolab-logics/unary-dec";
  * Which theories the frontend can load through a document binder, and the
  * shapes it uses to load them.
  */
-import type { ModelDocument, Notebook, Shape } from "catcolab-documents";
+import type { ModelDocument, Notebook, NotebookReader, Shape } from "catcolab-documents";
 import type { ApiDocumentHandle, ApiDocumentVersion } from "../api";
 
 /** Shapes of model notebooks that can be loaded through a document binder. */
@@ -41,12 +41,9 @@ export const notebookShapes = [
 type NotebookShape = (typeof notebookShapes)[number];
 
 /** A model notebook loaded through a frontend document binder. */
-export type ApiNotebook = Notebook<
-    NotebookShape,
-    ModelDocument,
-    ApiDocumentHandle,
-    ApiDocumentVersion
->;
+export type ApiNotebook =
+    | NotebookReader<NotebookShape, ModelDocument>
+    | Notebook<NotebookShape, ModelDocument, ApiDocumentHandle, ApiDocumentVersion>;
 
 /** Shapes whose models can have data instances. */
 export const instanceShapes = [SimpleOlog, SimpleSchema] as const;

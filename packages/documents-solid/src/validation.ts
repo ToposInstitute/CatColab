@@ -2,9 +2,11 @@ import { type Accessor, createSignal, getOwner, onCleanup } from "solid-js";
 
 import type {
     Instance,
+    InstanceReader,
     InstanceValidation,
     ModelValidation,
     Notebook,
+    NotebookReader,
     Shape,
 } from "catcolab-documents";
 
@@ -21,13 +23,13 @@ function createValidationAccessor<T>(
 }
 
 export function createNotebookValidationView<S extends Shape>(
-    notebook: Notebook<S>,
+    notebook: NotebookReader<S> | Notebook<S>,
 ): Accessor<ModelValidation<S> | undefined> {
     return createValidationAccessor((callback) => notebook.onValidate(callback));
 }
 
 export function createInstanceValidationView<H, S extends Shape, V>(
-    instance: Instance<S, H, V>,
+    instance: InstanceReader<S> | Instance<S, H, V>,
 ): Accessor<InstanceValidation<S> | undefined> {
     return createValidationAccessor((callback) => instance.onValidate(callback));
 }

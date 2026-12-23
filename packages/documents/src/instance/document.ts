@@ -3,7 +3,7 @@ import type { Document } from "catcolab-document-types";
 import type { DocumentRef, DocumentStore } from "../document-store";
 import { registerDocument } from "../document/handle_registry";
 import type { ModelDocument } from "../model/document";
-import type { Notebook } from "../model/document";
+import type { Notebook, NotebookReader } from "../model/document";
 import type { ElaboratedModel, ModelValidation } from "../model/elaborated-model";
 import type { Result } from "../result";
 import { assertInstanceCapableShape, type Shape } from "../shape";
@@ -24,15 +24,34 @@ import { createInstanceValidator } from "./validation";
 export type { InstanceDocument } from "catcolab-document-methods";
 
 /** API for an instance document and its schema-derived tables. */
-export interface Instance<S extends Shape = Shape, H = unknown, V = unknown> {
+export interface InstanceReader<S extends Shape = Shape> {
+    readonly access: "readonly";
     readonly ref: Readonly<DocumentRef>;
     readonly shape: S;
     data(): InstanceData;
     readonly title: string;
 
-    update(patch: Partial<{ title: string }>): void;
     dump(): InstanceDocument;
 
+    /** Validate the schema and instance data. Schema issues are reported by
+    `modelValidation`; instance-data issues are reported by `issues`. */
+    validate(): Promise<InstanceValidation<S>>;
+    /** Subscribe to changes to either the instance document or its schema. */
+    onChange(callback: () => void): () => void;
+    /** Revalidate initially and whenever either the instance or its schema changes. */
+    onValidate(callback: (validation: InstanceValidation<S>) => void): () => void;
+
+    /** Release this owner's change/validation subscriptions.
+    Call when the instance is no longer used. Idempotent. */
+    dispose(): void;
+}
+
+export interface Instance<S extends Shape = Shape, H = unknown, V = unknown> extends Omit<
+    InstanceReader<S>,
+    "access"
+> {
+    readonly access: "writable";
+    update(patch: Partial<{ title: string }>): void;
     addRow(
         table: InstanceTable,
         options?: { label?: string; values?: Record<string, LiteralValue | TableRow> },
@@ -71,18 +90,6 @@ export interface Instance<S extends Shape = Shape, H = unknown, V = unknown> {
     morphism in the schema. */
     deleteOrphanedColumn(tableId: string, fieldId: string): Promise<Result<void>>;
 
-    /** Validate the schema and instance data. Schema issues are reported by
-    `modelValidation`; instance-data issues are reported by `issues`. */
-    validate(): Promise<InstanceValidation<S>>;
-    /** Subscribe to changes to either the instance document or its schema. */
-    onChange(callback: () => void): () => void;
-    /** Revalidate initially and whenever either the instance or its schema changes. */
-    onValidate(callback: (validation: InstanceValidation<S>) => void): () => void;
-
-    /** Release this owner's change/validation subscriptions.
-    Call when the instance is no longer used. Idempotent. */
-    dispose(): void;
-
     /** Undo the changes this instance's document received in a commit. */
     revert(commit: Commit<H, V>): void;
 }
@@ -104,10 +111,10 @@ export interface InstanceValidation<out S extends Shape = Shape> {
 Schema-derived operations elaborate the schema on demand and work against the
 resulting model even when the schema is only partially valid. */
 export function instanceFromStore<Handle, S extends Shape, Version>(
-    schema: Notebook<S, ModelDocument, Handle, Version>,
+    schema: NotebookReader<S, ModelDocument> | Notebook<S, ModelDocument, Handle, Version>,
     store: DocumentStore<Handle, Version>,
     handle: Handle,
-): Instance<S, Handle, Version> {
+): InstanceReader<S> | Instance<S, Handle, Version> {
     const shape = schema.shape;
     assertInstanceCapableShape(shape);
 
@@ -149,12 +156,35 @@ export function instanceFromStore<Handle, S extends Shape, Version>(
         });
     }
 
-    const instance: Instance<S, Handle, Version> = {
+    const reader: InstanceReader<S> = {
+        access: "readonly",
         ref: Object.freeze({ ...store.getDocumentRef(handle) }),
         shape: schema.shape,
         data: currentData,
         get title(): string {
             return currentData().name;
+        },
+        dump(): InstanceDocument {
+            return structuredClone(store.getDocumentSnapshot(handle)) as InstanceDocument;
+        },
+        validate: validator.validate,
+        onChange(callback: () => void): () => void {
+            const unsubscribeInstance: () => void = store.subscribe(handle, callback);
+            const unsubscribeSchema: () => void = schema.onChange(callback);
+            return scope.track((): void => {
+                unsubscribeInstance();
+                unsubscribeSchema();
+            });
+        },
+        onValidate: (callback) => scope.track(validator.onValidate(callback)),
+        dispose: scope.dispose,
+    };
+
+    const writer: Instance<S, Handle, Version> = {
+        ...reader,
+        access: "writable",
+        get title(): string {
+            return reader.title;
         },
         update(patch: Partial<{ title: string }>): void {
             if (patch.title !== undefined) {
@@ -162,9 +192,6 @@ export function instanceFromStore<Handle, S extends Shape, Version>(
                     (document as InstanceDocument).name = patch.title as string;
                 });
             }
-        },
-        dump(): InstanceDocument {
-            return structuredClone(store.getDocumentSnapshot(handle)) as InstanceDocument;
         },
         async addRow(table, { label, values = {} } = {}) {
             const result = await withElaboratedSchema((model) =>
@@ -177,7 +204,10 @@ export function instanceFromStore<Handle, S extends Shape, Version>(
             }
             const row = result.content[0];
             return row === undefined
-                ? { tag: "Err", content: [{ message: "Adding one row did not return a row" }] }
+                ? {
+                      tag: "Err",
+                      content: [{ message: "Adding one row did not return a row" }],
+                  }
                 : { tag: "Ok", content: row };
         },
         addRows(additions) {
@@ -196,7 +226,7 @@ export function instanceFromStore<Handle, S extends Shape, Version>(
             );
         },
         updateRow(row, { label, values = {} } = {}) {
-            return instance.updateRows([
+            return writer.updateRows([
                 { row, ...(label === undefined ? {} : { label }), values: [values] },
             ]);
         },
@@ -226,17 +256,6 @@ export function instanceFromStore<Handle, S extends Shape, Version>(
                 deleteOrphanedFieldFromStore(shape, store, handle, model, tableId, fieldId),
             );
         },
-        validate: validator.validate,
-        onChange(callback: () => void): () => void {
-            const unsubscribeInstance: () => void = store.subscribe(handle, callback);
-            const unsubscribeSchema: () => void = schema.onChange(callback);
-            return scope.track((): void => {
-                unsubscribeInstance();
-                unsubscribeSchema();
-            });
-        },
-        onValidate: (callback) => scope.track(validator.onValidate(callback)),
-        dispose: scope.dispose,
         revert(commit: Commit<Handle, Version>): void {
             const change = commit.documents.get(instance);
             if (change === undefined) {
@@ -245,6 +264,6 @@ export function instanceFromStore<Handle, S extends Shape, Version>(
             store.revertCommit(handle, change);
         },
     };
-
-    return registerDocument(store, handle, instance);
+    const instance = registerDocument(store, handle, writer);
+    return instance;
 }

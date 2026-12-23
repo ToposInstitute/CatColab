@@ -3,7 +3,7 @@
 import type * as DocumentTypes from "catcolab-document-types";
 import type { DocumentStore } from "../document-store";
 import type { ModelDocument } from "../model/document";
-import type { Notebook } from "../model/document";
+import type { Notebook, NotebookReader } from "../model/document";
 import type { ModelValidation } from "../model/elaborated-model";
 import { isSingleObjectEndpoint } from "../model/endpoint";
 import { assertInstanceCapableShape, type Shape } from "../shape";
@@ -30,7 +30,7 @@ export interface InstanceValidator<S extends Shape = Shape> {
 
 /** Combine schema validation with the current instance document. */
 export function createInstanceValidator<Handle, S extends Shape, Version>(
-    schema: Notebook<S, ModelDocument, Handle, Version>,
+    schema: NotebookReader<S, ModelDocument> | Notebook<S, ModelDocument, Handle, Version>,
     store: DocumentStore<Handle, Version>,
     handle: Handle,
 ): InstanceValidator<S> {

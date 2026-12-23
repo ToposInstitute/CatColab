@@ -3,6 +3,7 @@ import type {
     DocumentRef,
     LLMConversation as LLMConversationAPI,
     LLMConversationDocument,
+    LLMConversationReader,
     Shape,
     SupportedDocument,
 } from "catcolab-documents";
@@ -32,7 +33,9 @@ export type ApiLLMConversationAttachment = SupportedDocument<
     ApiDocumentVersion
 >;
 
-export type ApiLLMConversation = LLMConversationAPI<ApiLLMConversationAttachment>;
+export type ApiLLMConversation =
+    | LLMConversationReader<ApiLLMConversationAttachment>
+    | LLMConversationAPI<ApiLLMConversationAttachment>;
 
 export type LiveLLMConversationDoc = {
     type: "llmconversation";
